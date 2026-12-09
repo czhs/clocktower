@@ -2,6 +2,7 @@
 // home); `RulebookHost` is mounted once per screen and passes the lobby's script so the book opens
 // on it. The book itself (and the engine role table it reads) is a separate chunk, loaded on first
 // open and prefetched when idle.
+import { createPortal } from 'preact/compat';
 import { useEffect, useState } from 'preact/hooks';
 import type { CharacterId, ScriptId } from '@ct/protocol';
 import { lazyComponent, whenIdle } from '../common/lazy';
@@ -43,5 +44,10 @@ export function RulebookHost({ script, mine }: { script?: ScriptId; mine?: Chara
     };
   }, []);
   if (!open) return null;
-  return <LazyRulebook script={script} book={open.book} initialCharacter={open.character} mine={mine} onClose={() => setOpen(null)} />;
+  // Portalled to <body> (as IntroTour): outside screen-scoped button skins (theme.css, v3 panels.css), which
+  // otherwise frame the book's parchment buttons dark on the home screen while its text stays dark ink.
+  return createPortal(
+    <LazyRulebook script={script} book={open.book} initialCharacter={open.character} mine={mine} onClose={() => setOpen(null)} />,
+    document.body,
+  );
 }
