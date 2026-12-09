@@ -65,10 +65,11 @@
 
 /* Storyteller */
 .tb-st-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
-@media (min-width: 980px) { .tb-st-grid { grid-template-columns: minmax(0, 1fr) 400px; align-items: start; } .tb-side { position: sticky; top: 8px; max-height: calc(100dvh - 24px); overflow-y: auto; } }
-.tb-grim-wrap { position: relative; width: fit-content; margin: 0 auto; }
-.tb-st .tb-circle { width: min(96vw, 720px, calc(100dvh - 120px)); min-width: 320px; cursor: copy; }
-.tb-token { width: clamp(70px, 13vw, 104px); display: flex; flex-direction: column; align-items: center; text-align: center; background: var(--panel-raised); border: 2px solid var(--good); border-radius: 10px; padding: 4px 2px; font-size: 0.72rem; line-height: 1.15; cursor: default; position: relative; }
+@media (min-width: 980px) { .tb-st-grid { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; } .tb-side { position: sticky; top: 8px; max-height: calc(100dvh - 24px); overflow-y: auto; } }
+.tb-grim-wrap { position: relative; width: min(100%, 720px, calc(100dvh - 110px)); min-width: 300px; margin: 0 auto; }
+.tb-st .tb-circle { width: 100%; min-width: 0; cursor: copy; }
+.tb-st-grid > div { min-width: 0; }
+.tb-token { width: clamp(66px, 11vw, 100px); display: flex; flex-direction: column; align-items: center; text-align: center; background: var(--panel-raised); border: 2px solid var(--good); border-radius: 10px; padding: 4px 2px; font-size: 0.72rem; line-height: 1.15; cursor: default; position: relative; }
 .tb-token--evil { border-color: var(--evil); }
 .tb-token-seat { position: absolute; top: 2px; left: 5px; color: var(--muted); font-weight: bold; }
 .tb-token-char { font-size: 0.78rem; }

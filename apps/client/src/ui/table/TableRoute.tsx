@@ -329,7 +329,7 @@ function PlayerScreen({ v, send }: { v: TablePlayerView; send: Send }) {
           return (
             <button class="tb-coin tb-coin--free" disabled={v.flipped} onClick={() => send('table:claim', { seat })}>
               <b>{seat}</b>
-              <small>{v.seat === null ? 'claim' : 'move here'}</small>
+              {!v.flipped && <small>{v.seat === null ? 'claim' : 'move here'}</small>}
             </button>
           );
         }}
@@ -515,6 +515,11 @@ function Note({ note, send, area }: { note: TableStView['notes'][number]; send: 
   const editing = useRef(false);
   const dragging = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ta = useRef<HTMLTextAreaElement>(null);
+  // A freshly added (empty) note takes the keyboard (autoFocus only works on page load).
+  useEffect(() => {
+    if (!note.text) ta.current?.focus();
+  }, []);
   useEffect(() => {
     if (!editing.current) setText(note.text);
     if (!dragging.current) setPos({ x: note.x, y: note.y });
@@ -553,10 +558,10 @@ function Note({ note, send, area }: { note: TableStView['notes'][number]; send: 
         </button>
       </div>
       <textarea
+        ref={ta}
         value={text}
         maxLength={500}
         placeholder="Note…"
-        autoFocus={!note.text}
         onFocus={() => (editing.current = true)}
         onBlur={() => (editing.current = false)}
         onInput={(e) => {
