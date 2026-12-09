@@ -568,6 +568,9 @@ function prettyLog(t: string): string {
   return t.replace(/\b[a-z_]{3,}\b/g, (w) => (w in CHARACTER_INFO ? CHARACTER_INFO[w as CharacterId].name : w));
 }
 
+/** When a note last lost focus (a click on the grimoire right after only finishes that note). */
+let noteBlurAt = -1e9;
+
 function Grimoire({ v, send }: { v: TableStView; send: Send }) {
   const ref = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<number | null>(null);
@@ -577,12 +580,9 @@ function Grimoire({ v, send }: { v: TableStView; send: Send }) {
         n={v.playerCount}
         innerRef={ref}
         onBackground={(x, y) => {
-          // Clicking away from a note you are typing in just finishes it (no new note).
-          const a = document.activeElement;
-          if (a instanceof HTMLTextAreaElement && a.closest('.tb-note')) {
-            a.blur();
-            return;
-          }
+          // Clicking away from a note you were typing in just finishes it (no new note). The note
+          // has already lost focus by the time the click arrives, so look at when that happened.
+          if (performance.now() - noteBlurAt < 400) return;
           const w = ref.current?.getBoundingClientRect().width ?? 600;
           send('table:st', { op: 'note_add', x: Math.min(x, Math.max(0, 1 - 156 / w)), y: Math.min(y, 0.9), text: '' });
         }}
@@ -778,6 +778,7 @@ function Note({ note, send, area }: { note: TableStView['notes'][number]; send: 
         onFocus={() => (editing.current = true)}
         onBlur={(e) => {
           editing.current = false;
+          noteBlurAt = performance.now();
           // An empty note left behind is removed.
           if (!(e.target as HTMLTextAreaElement).value.trim()) {
             if (timer.current) clearTimeout(timer.current);
