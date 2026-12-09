@@ -535,11 +535,14 @@ function JoinQr({ v, link, onClose }: { v: TableStView; link: string; onClose: (
         </svg>
         <div class="tb-qr-text">
           <h2>Join the table</h2>
+          <p class="tb-qr-link">{link.replace(/^https?:\/\//, '')}</p>
           <p class="tb-qr-code-text">
             Code <b>{v.code}</b>
           </p>
           <ol>
-            <li>Scan the QR code with your phone camera (or open {location.host} and enter the code).</li>
+            <li>
+              Scan the QR code with your phone camera, or type the link above into your browser (or go to {location.host} and enter the code {v.code}).
+            </li>
             <li>Sign in or make an account, then type your real name.</li>
             <li>Tap the number of the seat you are actually sitting in.</li>
             <li>Tap your coin to see your character. Keep it secret! Tap it again to turn it face down.</li>

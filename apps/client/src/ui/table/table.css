@@ -144,3 +144,4 @@ button.tb-token:hover { border-color: var(--accent); }
 .tb-qr-seats { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 4px; }
 .tb-qr-seats li { padding: 3px 8px; border: 1px dashed var(--border-strong); border-radius: var(--radius); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb-qr-seats li.tb-qr-taken { border-style: solid; border-color: var(--accent); color: var(--text); }
+.tb-qr-link { font-family: var(--mono); font-size: clamp(1rem, 2.6vw, 1.5rem); color: var(--accent); margin: 0 0 6px; word-break: break-all; }
