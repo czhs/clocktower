@@ -92,3 +92,4 @@ export {
   type CustomScriptValidation,
 } from './customScript.js';
 export { commandLabel } from './labels.js';
+export * from './tableStories.js'; // table mode

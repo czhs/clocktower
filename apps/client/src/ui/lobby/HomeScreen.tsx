@@ -3,6 +3,7 @@ import { DISPLAY_NAME_MAX, type AccountView } from '@ct/protocol';
 import { api } from '../../net/api';
 import { CharacterPicker, characterOf } from './CharacterPicker';
 import { LobbyFinder } from './LobbyFinder';
+import { navigate } from '../common/route';
 import { StatsPanel } from './StatsPanel'; // (v2.2 stats)
 import { AccountPanel } from './AccountPanel'; // (v2.3 AUTH-5/6)
 import { HowToPlayHost, openHelp } from '../common/HowToPlay';
@@ -34,6 +35,7 @@ export function HomeScreen({
           <AccountPanel account={account} onDeleted={onSignedOut} />
         </aside>
         <main class="ct-home-main">
+          <TableEntry />
           <LobbyFinder onJoin={onJoin} />
           <StatsPanel />
         </main>
@@ -178,6 +180,35 @@ function AppearancePanel({ account, onAccountChange }: { account: AccountView; o
       <p class="muted ct-small ct-account-id">
         Account id: <code>{account.id}</code>
       </p>
+    </section>
+  );
+}
+
+/** Table mode entry: host an in-person table, or join one by its 4-letter code. */
+function TableEntry() {
+  const [code, setCode] = useState('');
+  const ok = /^[A-Za-z]{4}$/.test(code.trim());
+  return (
+    <section class="panel ct-table-entry">
+      <h2>Table game (in person)</h2>
+      <p class="muted">Play around a real table: everyone joins on their phone, claims a seat and flips a coin to see their character.</p>
+      <div class="ct-table-entry-row">
+        <button class="primary" onClick={() => navigate({ name: 'table', code: 'new' })}>
+          Host a table
+        </button>
+        <form
+          class="ct-table-entry-join"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ok) navigate({ name: 'table', code: code.trim().toUpperCase() });
+          }}
+        >
+          <input value={code} maxLength={4} placeholder="CODE" aria-label="Table code" autoCapitalize="characters" onInput={(e) => setCode((e.target as HTMLInputElement).value)} />
+          <button type="submit" disabled={!ok}>
+            Join
+          </button>
+        </form>
+      </div>
     </section>
   );
 }

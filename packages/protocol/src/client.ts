@@ -37,6 +37,7 @@ export type * from './notebook.js';
 export type * from './admin.js';
 export type * from './moderation.js'; // (v2.3, sec-ops)
 export type * from './messages.js';
+export type * from './table.js';
 
 // zod-free modules: re-exported as they are.
 export * from './constants.js';

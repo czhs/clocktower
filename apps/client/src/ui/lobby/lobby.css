@@ -397,3 +397,11 @@ button.ct-link.ct-waiting-script { padding: 0; font-size: inherit; color: inheri
 }
 .ct-safety-panel h2 { margin: 0; color: var(--accent); font-weight: normal; font-size: 1.1rem; }
 .ct-safety-panel .ct-actions > button { width: auto; }
+
+/* Table mode entry (home) */
+.ct-table-entry { margin-bottom: 12px; }
+.ct-table-entry h2 { margin: 0 0 4px; }
+.ct-table-entry p { margin: 0 0 10px; }
+.ct-table-entry-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.ct-table-entry-join { display: flex; gap: 6px; }
+.ct-table-entry-join input { width: 6.5em; text-transform: uppercase; letter-spacing: 0.2em; font-family: var(--mono); }

@@ -1,0 +1,85 @@
+// Table mode (in-person companion): the Storyteller opens a table, players join on their own
+// phones, claim a seat number and are dealt a random face-down coin which they tap to flip.
+// Types only (zod-free); the server validates C2S payloads with its own schemas.
+import type { ScriptId } from './characters/types.js';
+import type { CharacterId } from './characters/index.js';
+
+export type TableScript = Exclude<ScriptId, 'custom'>;
+
+export interface TableSeatPublic {
+  seat: number;
+  /** Display name of whoever claimed it (null = free). */
+  name: string | null;
+  mine: boolean;
+  /** The holder has flipped their coin. */
+  flipped: boolean;
+  dead: boolean;
+}
+
+export interface TablePlayerView {
+  role: 'player';
+  code: string;
+  script: TableScript;
+  storyName: string;
+  playerCount: number;
+  storyteller: string;
+  seats: TableSeatPublic[];
+  /** Your seat (null = not seated yet). */
+  seat: number | null;
+  /** Your character, only once you flipped your coin (the Drunk sees their believed character). */
+  character: CharacterId | null;
+  flipped: boolean;
+}
+
+export interface TableSeatSt {
+  seat: number;
+  name: string | null;
+  accountId: string | null;
+  connected: boolean;
+  /** The true character dealt to this seat (null = free seat, no coin yet). */
+  character: CharacterId | null;
+  /** What the coin shows its holder (differs for the Drunk / Lunatic). */
+  shown: CharacterId | null;
+  flipped: boolean;
+  flippedAt: number | null;
+  dead: boolean;
+  redHerring: boolean;
+}
+
+export interface TableNote {
+  id: string;
+  /** Position in the grimoire, 0..1 of its width / height. */
+  x: number;
+  y: number;
+  text: string;
+}
+
+export interface TableStView {
+  role: 'storyteller';
+  code: string;
+  script: TableScript;
+  storyId: string;
+  storyName: string;
+  playerCount: number;
+  storyteller: string;
+  seats: TableSeatSt[];
+  /** Every character in the deal (dealt or still in the bag). */
+  bag: CharacterId[];
+  /** Characters still face-down in the bag (not yet dealt to a seat). */
+  undealt: CharacterId[];
+  bluffs: CharacterId[];
+  /** What the Drunk / Lunatic believes they are (null = none in play). */
+  believes: CharacterId | null;
+  watchers: string[];
+  notes: TableNote[];
+  log: { at: number; text: string }[];
+}
+
+export type TableView = TablePlayerView | TableStView;
+
+export interface CreateTableRequest {
+  script: TableScript;
+  playerCount: number;
+  /** A preset story id, or 'random'. */
+  storyId: string;
+}

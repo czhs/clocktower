@@ -11,6 +11,7 @@ import type { AppConfig } from './config.js';
 import type { Logger } from './rooms/modules.js';
 import { createServices, registerHttpRoutes, type ServiceOptions, type Services } from './services.js';
 import { GameRoom } from './rooms/GameRoom.js';
+import { TableRoom } from './table/TableRoom.js';
 import { securityHeaders } from './securityHeaders.js';
 import { registerInternalRoutes } from './guard/internal.js';
 import { installSocketBudget, type RawSocketServer } from './guard/socketBudget.js';
@@ -256,6 +257,7 @@ export async function startAppServer(config: AppConfig, log: Logger, options: Ap
     logger: colyseusLogger(log),
   });
   gameServer.define('game', GameRoom);
+  gameServer.define('table', TableRoom); // table mode (in-person companion)
   // SR-4/SR-5: only the two matchmaking methods the client uses; rooms are created by the lobby
   // directory in-process. CORS is same-origin only, without credentials.
   matchMaker.controller.exposedMethods = ['joinById', 'reconnect'];

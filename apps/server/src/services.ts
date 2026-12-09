@@ -23,6 +23,7 @@ import { createTicketService, type TicketService } from './directory/tickets.js'
 import { LobbyDirectory } from './directory/service.js';
 import { lobbiesRouter } from './directory/http.js';
 import { adminRouter } from './admin/http.js';
+import { tablesRouter } from './table/http.js'; // table mode
 import { createModeration, type ModerationService } from './moderation/service.js'; // (v2.3 OPS)
 import { moderationGate } from './moderation/gate.js'; // (v2.3 OPS)
 import { createSettings, type SettingsRegistry } from './settings/index.js'; // (v2.3 sec-ops settings registry)
@@ -184,6 +185,7 @@ export function registerHttpRoutes(app: Express, services: Services): void {
   api.use(authRouter(services));
   api.use(accountRouter(services)); // (v2.3 AUTH-5/6) /api/me/export, /api/me/delete
   api.use(lobbiesRouter(services, { heartbeatMs: services.options.sseHeartbeatMs }));
+  api.use(tablesRouter(services)); // table mode (in-person companion)
   api.use(adminRouter(services));
   api.use((_req, res) => {
     res.status(404).json({ error: 'not_found', message: 'No such API route' });

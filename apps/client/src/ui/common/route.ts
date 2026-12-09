@@ -7,18 +7,20 @@
 // parsing and kept on every push, so the v2 app never drops into the v3 one.
 import { appPath, stripWorldPrefix } from './appWorld';
 
-export type Route = { name: 'home' } | { name: 'lobby'; id: string; intent: 'player' | 'storyteller' } | { name: 'admin' };
+export type Route = { name: 'home' } | { name: 'table'; code: string } | { name: 'lobby'; id: string; intent: 'player' | 'storyteller' } | { name: 'admin' };
 
 export function parseRoute(): Route {
   const p = stripWorldPrefix(location.pathname);
   const m = p.match(/^\/lobby\/([A-Za-z0-9_-]{4,32})\/?$/);
   if (m) return { name: 'lobby', id: m[1]!, intent: 'player' };
+  const t = p.match(/^\/table\/([A-Za-z]{4}|new)\/?$/);
+  if (t) return { name: 'table', code: t[1] === 'new' ? 'new' : t[1]!.toUpperCase() };
   if (p === '/admin') return { name: 'admin' };
   return { name: 'home' };
 }
 
 export function navigate(route: Route) {
-  const path = route.name === 'lobby' ? `/lobby/${route.id}` : route.name === 'admin' ? '/admin' : '/';
+  const path = route.name === 'lobby' ? `/lobby/${route.id}` : route.name === 'table' ? `/table/${route.code}` : route.name === 'admin' ? '/admin' : '/';
   history.pushState(route, '', appPath(path));
   window.dispatchEvent(new CustomEvent('ct:navigate', { detail: route }));
 }

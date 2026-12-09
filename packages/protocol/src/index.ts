@@ -23,3 +23,4 @@ export * from './admin.js';
 export * from './moderationShared.js'; // (v2.3, sec-ops) zod-free
 export * from './moderation.js'; // (v2.3, sec-ops)
 export * from './messages.js';
+export type * from './table.js'; // table mode (types only)

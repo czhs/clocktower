@@ -61,6 +61,11 @@ const LobbyRoute = lazyComponent(
   (failed) => (failed ? loadFailed('lobby') : booting('Joining lobby…', true)),
   { reloadOnFail: true },
 );
+const TableRoute = lazyComponent(
+  () => import('./ui/table/TableRoute').then((m) => m.TableRoute),
+  (failed) => (failed ? loadFailed('table') : <LoadingScreen text="Opening the table…" />),
+  { reloadOnFail: true },
+);
 const AdminScreen = lazyComponent(
   () => import('./ui/admin/AdminScreen').then((m) => m.AdminScreen),
   (failed) => (failed ? loadFailed('admin page') : <LoadingScreen text="Loading…" />),
@@ -139,6 +144,7 @@ function App() {
     );
   if (account === null) return <AuthScreen onSignedIn={setAccount} />;
   if (route.name === 'lobby') return <LobbyRoute key={route.id} id={route.id} intent={route.intent} account={account} />;
+  if (route.name === 'table') return <TableRoute key={route.code} code={route.code} account={account} />;
   if (route.name === 'admin') return <AdminScreen account={account} />;
   return (
     <HomeScreen
@@ -153,6 +159,7 @@ function App() {
 // A direct /lobby/<id> (or /admin) link: fetch that chunk in parallel with the session check.
 const first = parseRoute();
 if (first.name === 'lobby') void LobbyRoute.preload();
+else if (first.name === 'table') void TableRoute.preload();
 else if (first.name === 'admin') void AdminScreen.preload();
 
 installUiSounds();
