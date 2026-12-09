@@ -31,6 +31,12 @@ describe('table mode', () => {
     const ra = await join(a, 'a');
     const rb = await join(b, 'b');
     await eventually(() => views.get('st')?.role === 'storyteller' && views.get('a')?.role === 'player' && views.get('b'));
+    ra.send('table:claim', { seat: 2 }); // no name yet: refused
+    await new Promise((r) => setTimeout(r, 300));
+    expect((views.get('a') as TablePlayerView).seat).toBeNull();
+    ra.send('table:name', { name: 'Alice Real' });
+    rb.send('table:name', { name: 'Bob Real' });
+    await eventually(() => (views.get('a') as TablePlayerView).name === 'Alice Real' && (views.get('b') as TablePlayerView).name === 'Bob Real');
     ra.send('table:claim', { seat: 2 });
     rb.send('table:claim', { seat: 2 }); // taken: refused
     await eventually(() => (views.get('a') as TablePlayerView).seat === 2);
@@ -49,6 +55,7 @@ describe('table mode', () => {
       return v.seats[1]!.flipped ? v : null;
     });
     expect(sv!.seats[1]!.shown).toBe(after.character);
+    expect(sv!.seats[1]!.name).toBe('Alice Real');
     expect(sv!.seats[3]!.flipped).toBe(false);
     expect(sv!.bag.length).toBe(5);
     // notes are Storyteller-only

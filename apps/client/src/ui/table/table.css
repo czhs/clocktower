@@ -94,3 +94,4 @@
 .tb-setup { display: flex; flex-direction: column; gap: 8px; }
 .tb-setup p, .tb-setup h3 { margin: 0; }
 .tb-setup label { display: flex; flex-direction: column; }
+.tb-center-text { text-align: center; }

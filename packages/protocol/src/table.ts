@@ -26,6 +26,8 @@ export interface TablePlayerView {
   seats: TableSeatPublic[];
   /** Your seat (null = not seated yet). */
   seat: number | null;
+  /** The real name you typed in (null = not given yet: ask before seating). */
+  name: string | null;
   /** Your character, only once you flipped your coin (the Drunk sees their believed character). */
   character: CharacterId | null;
   flipped: boolean;

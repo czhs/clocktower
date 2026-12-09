@@ -252,9 +252,45 @@ function Circle({ n, children, onBackground, innerRef }: { n: number; children: 
 
 // ------------------------------------------------------------------ player
 
+const NAME_KEY = 'ct.table.realName';
+
+function NameGate({ v, send, onDone }: { v: TablePlayerView; send: Send; onDone?: () => void }) {
+  const [name, setName] = useState(() => v.name ?? localStorage.getItem(NAME_KEY) ?? '');
+  const ok = name.trim().length > 0;
+  return (
+    <div class="tb-screen">
+      <TopBar v={v} />
+      <form
+        class="panel tb-create"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!ok) return;
+          const n = name.trim().slice(0, 40);
+          try {
+            localStorage.setItem(NAME_KEY, n);
+          } catch {
+            /* private mode */
+          }
+          send('table:name', { name: n });
+          onDone?.();
+        }}
+      >
+        <h2>What's your name?</h2>
+        <p class="muted">Please type your real name. The Storyteller needs this to run the game properly.</p>
+        <input value={name} maxLength={40} autoFocus autoComplete="name" placeholder="Your name" aria-label="Your name" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+        <button type="submit" class="primary tb-big" disabled={!ok}>
+          {v.name ? 'Save' : 'Join the table'}
+        </button>
+      </form>
+    </div>
+  );
+}
+
 function PlayerScreen({ v, send }: { v: TablePlayerView; send: Send }) {
   const [sheet, setSheet] = useState(false);
+  const [rename, setRename] = useState(false);
   const mine = v.character;
+  if (!v.name || rename) return <NameGate v={v} send={send} onDone={() => setRename(false)} />;
   return (
     <div class="tb-screen">
       <TopBar v={v}>
@@ -310,6 +346,12 @@ function PlayerScreen({ v, send }: { v: TablePlayerView; send: Send }) {
           </div>
         </div>
       )}
+      <p class="tb-small tb-center-text">
+        Playing as <b>{v.name}</b>{' '}
+        <button class="ct-link" onClick={() => setRename(true)}>
+          change
+        </button>
+      </p>
       {v.seat !== null && !v.flipped && (
         <button class="ct-link tb-small" onClick={() => send('table:unclaim')}>
           Leave seat {v.seat}

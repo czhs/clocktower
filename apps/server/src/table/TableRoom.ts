@@ -23,6 +23,7 @@ export const TableCreateOptions = z.object({
 
 const Msg = {
   claim: z.object({ seat: z.number().int().min(1).max(15) }),
+  name: z.object({ name: z.string().max(80) }),
   unclaim: z.object({}).passthrough(),
   flip: z.object({}).passthrough(),
   st: z.discriminatedUnion('op', [
@@ -43,6 +44,8 @@ interface Auth {
 interface Member {
   accountId: string;
   name: string;
+  /** Real name typed in on joining (null = not given yet). */
+  realName: string | null;
   client: Client | null;
   seat: number | null;
   /** Coin index dealt to this member (null = none yet). */
@@ -105,12 +108,12 @@ export class TableRoom extends Room {
     client.userData = { accountId: auth.accountId };
     let m = this.members.get(auth.accountId);
     if (!m) {
-      m = { accountId: auth.accountId, name: auth.name, client: null, seat: null, coin: null, flipped: false, flippedAt: null };
+      m = { accountId: auth.accountId, name: auth.name, realName: null, client: null, seat: null, coin: null, flipped: false, flippedAt: null };
       this.members.set(auth.accountId, m);
     }
     const old = m.client;
     m.client = client;
-    m.name = auth.name;
+    if (auth.accountId === this.stAccountId) m.realName ??= auth.name;
     if (old && old !== client) {
       try {
         old.leave(4100);
@@ -190,11 +193,19 @@ export class TableRoom extends Room {
   }
 
   private handle(client: Client, type: string, raw: unknown) {
-    if (type === 'table:claim') {
+    if (type === 'table:name') {
+      const name = Msg.name.parse(raw).name.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!name) throw new Error('Please type your name');
+      const m = this.me(client);
+      if (m.realName && m.realName !== name) this.note(`${m.realName} is now called ${name}`);
+      m.realName = name;
+      m.name = name;
+    } else if (type === 'table:claim') {
       if (this.isSt(client)) throw new Error('The Storyteller does not take a seat');
       const { seat } = Msg.claim.parse(raw);
       if (seat > this.playerCount) throw new Error('No such seat');
       const m = this.me(client);
+      if (!m.realName) throw new Error('Type your name first');
       const holder = this.seatHolder(seat);
       if (holder && holder !== m) throw new Error(`Seat ${seat} is taken`);
       if (m.flipped && m.seat !== null) throw new Error('You already flipped your coin: ask the Storyteller to move you');
@@ -285,6 +296,7 @@ export class TableRoom extends Room {
         return { seat, name: h?.name ?? null, mine: h === me, flipped: !!h?.flipped, dead: this.dead.has(seat) };
       }),
       seat: me.seat,
+      name: me.realName,
       character: me.flipped && me.coin !== null ? (this.deal.shown[me.coin] as CharacterId) : null,
       flipped: me.flipped,
     };
