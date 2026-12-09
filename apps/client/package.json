@@ -19,7 +19,8 @@
     "livekit-client": "^2.22.0",
     "phaser": "3.90.0",
     "preact": "^10.26.0",
-    "three": "0.170.0"
+    "three": "0.170.0",
+    "uqr": "0.1.2"
   },
   "devDependencies": {
     "@types/three": "0.170.0",

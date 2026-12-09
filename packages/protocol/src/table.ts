@@ -11,7 +11,7 @@ export interface TableSeatPublic {
   /** Display name of whoever claimed it (null = free). */
   name: string | null;
   mine: boolean;
-  /** The holder has flipped their coin. */
+  /** The holder has looked at their coin. */
   flipped: boolean;
   dead: boolean;
 }
@@ -30,7 +30,10 @@ export interface TablePlayerView {
   name: string | null;
   /** Your character, only once you flipped your coin (the Drunk sees their believed character). */
   character: CharacterId | null;
+  /** Your coin is face up now. */
   flipped: boolean;
+  /** You have looked at your coin (your seat is locked). */
+  seen: boolean;
 }
 
 export interface TableSeatSt {
@@ -44,9 +47,14 @@ export interface TableSeatSt {
   character: CharacterId | null;
   /** What the coin shows its holder (differs for the Drunk / Lunatic). */
   shown: CharacterId | null;
+  /** Face up right now. */
   flipped: boolean;
+  /** Has looked at their coin at least once. */
+  seen: boolean;
   flippedAt: number | null;
   dead: boolean;
+  /** Storyteller's marker (never shown to players). */
+  poisoned: boolean;
   redHerring: boolean;
 }
 

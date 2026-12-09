@@ -9,6 +9,7 @@ import { RoleIcon } from '../common/RoleIcon';
 import { navigate } from '../common/route';
 import { wsEndpoint } from '../../net/room';
 import { openRulebook, RulebookHost } from '../rulebook';
+import { encode as encodeQr } from 'uqr';
 import './table.css';
 
 const SCRIPTS: TableScript[] = ['trouble-brewing', 'bad-moon-rising', 'sects-and-violets'];
@@ -79,23 +80,14 @@ function CreateTable() {
           Players: <b>{count}</b>
           <input type="range" min={5} max={15} value={count} onInput={(e) => setCount(Number((e.target as HTMLInputElement).value))} />
         </label>
-        <label>
+        <div class="tb-field">
           Story
-          <select value={storyId} onChange={(e) => setStoryId((e.target as HTMLSelectElement).value)}>
-            {stories.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-            <option value="random">Random setup</option>
-            <option value="custom">Choose the characters myself</option>
-          </select>
-        </label>
+          <StoryList script={script} value={storyId} onChange={setStoryId} />
+        </div>
         {storyId === 'custom' ? (
           <CharacterPicker script={script} n={count} picked={picked} onChange={setPicked} />
         ) : story ? (
           <>
-            <p class="muted tb-small">{story.blurb}</p>
             <BagPreview bag={tableStoryBag(story, count)} />
           </>
         ) : (
@@ -136,6 +128,25 @@ function CharacterPicker({ script, n, picked, onChange }: { script: TableScript;
               </button>
             ))}
         </div>
+      ))}
+    </div>
+  );
+}
+
+/** The stories of a script as a list; the chosen one is highlighted. */
+function StoryList({ script, value, onChange }: { script: TableScript; value: string; onChange: (id: string) => void }) {
+  const items = [
+    ...tableStoriesFor(script).map((s) => ({ id: s.id, name: s.name, blurb: s.blurb })),
+    { id: 'random', name: 'Random setup', blurb: 'A random legal setup from the whole script.' },
+    { id: 'custom', name: 'Choose the characters myself', blurb: 'Pick exactly which characters are in the bag.' },
+  ];
+  return (
+    <div class="tb-story-list" role="radiogroup" aria-label="Story">
+      {items.map((it) => (
+        <button key={it.id} type="button" role="radio" aria-checked={value === it.id} class={`tb-story${value === it.id ? ' tb-story--on' : ''}`} onClick={() => onChange(it.id)}>
+          <b>{it.name}</b>
+          <span>{it.blurb}</span>
+        </button>
       ))}
     </div>
   );
@@ -337,19 +348,21 @@ function PlayerScreen({ v, send }: { v: TablePlayerView; send: Send }) {
         {v.seat === null
           ? 'Tap a free number to claim your seat. You are dealt a random face-down coin.'
           : !v.flipped
-            ? 'Tap your coin to flip it. You can only flip it once — keep your screen private!'
-            : 'This is your character. Keep it secret.'}
+            ? v.seen
+              ? 'Your coin is face down. Tap it to look again.'
+              : 'Tap your coin to flip it. Keep your screen private!'
+            : 'This is your character. Tap the coin to turn it face down again.'}
       </p>
       <Circle n={v.playerCount}>
         {(seat) => {
           const s = v.seats[seat - 1]!;
           if (s.mine)
             return (
-              <button class={`tb-coin tb-coin--mine${v.flipped ? ' tb-coin--flipped' : ''}`} onClick={() => !v.flipped && send('table:flip')} aria-label={v.flipped ? 'Your coin' : 'Flip your coin'}>
+              <button class={`tb-coin tb-coin--mine${v.flipped ? ' tb-coin--flipped' : ''}`} onClick={() => send('table:flip', { up: !v.flipped })} aria-label={v.flipped ? 'Turn your coin face down' : 'Flip your coin face up'}>
                 <span class="tb-coin-inner">
                   <span class="tb-coin-face tb-coin-back">
                     <b>{seat}</b>
-                    <small>tap to flip</small>
+                    <small>{v.seen ? 'tap to look' : 'tap to flip'}</small>
                   </span>
                   <span class="tb-coin-face tb-coin-front">{mine && <RoleIcon id={mine} size={64} label={false} />}</span>
                 </span>
@@ -364,9 +377,9 @@ function PlayerScreen({ v, send }: { v: TablePlayerView; send: Send }) {
               </div>
             );
           return (
-            <button class="tb-coin tb-coin--free" disabled={v.flipped} onClick={() => send('table:claim', { seat })}>
+            <button class="tb-coin tb-coin--free" disabled={v.seen} onClick={() => send('table:claim', { seat })}>
               <b>{seat}</b>
-              {!v.flipped && <small>{v.seat === null ? 'claim' : 'move here'}</small>}
+              {!v.seen && <small>{v.seat === null ? 'claim' : 'move here'}</small>}
             </button>
           );
         }}
@@ -449,15 +462,20 @@ function RuleSheet({ script, mine, onClose }: { script: TableScript; mine: Chara
 function StScreen({ v, send }: { v: TableStView; send: Send }) {
   const [tab, setTab] = useState<'first' | 'other' | 'table' | 'log'>('first');
   const [sheet, setSheet] = useState(false);
+  const [qr, setQr] = useState(false);
   const inPlay = useMemo(() => v.seats.map((s) => s.character).filter((c): c is CharacterId => !!c).concat(v.undealt), [v]);
-  const flipped = v.seats.filter((s) => s.flipped).length;
+  const flipped = v.seats.filter((s) => s.seen).length;
   const seated = v.seats.filter((s) => s.name).length;
   const link = `${location.origin}/table/${v.code}`;
   return (
     <div class="tb-screen tb-st">
       <TopBar v={v}>
+        <button class="primary" onClick={() => setQr(true)}>
+          Show join QR
+        </button>
         <button onClick={() => setSheet(true)}>Rule sheet</button>
       </TopBar>
+      {qr && <JoinQr v={v} link={link} onClose={() => setQr(false)} />}
       <div class="tb-st-grid">
         <div>
           <p class="tb-hint">
@@ -498,6 +516,53 @@ function StScreen({ v, send }: { v: TableStView; send: Send }) {
   );
 }
 
+/**
+ * Full-screen join card for the players: QR + code + instructions + which seats are taken. It covers
+ * the whole Storyteller screen (opaque), so it can be shown around the table without leaking anything.
+ */
+function JoinQr({ v, link, onClose }: { v: TableStView; link: string; onClose: () => void }) {
+  const matrix = useMemo(() => encodeQr(link, { ecc: 'M', border: 2 }).data, [link]);
+  const n = matrix.length;
+  const cells: preact.JSX.Element[] = [];
+  matrix.forEach((row, y) => row.forEach((on, x) => on && cells.push(<rect key={`${x}.${y}`} x={x} y={y} width={1.02} height={1.02} />)));
+  const taken = v.seats.filter((s) => s.name).length;
+  return (
+    <div class="tb-qr" role="dialog" aria-label="Join this table">
+      <div class="tb-qr-main">
+        <svg class="tb-qr-code" viewBox={`0 0 ${n} ${n}`} shape-rendering="crispEdges" role="img" aria-label={`QR code for ${link}`}>
+          <rect width={n} height={n} fill="#fff" />
+          <g fill="#000">{cells}</g>
+        </svg>
+        <div class="tb-qr-text">
+          <h2>Join the table</h2>
+          <p class="tb-qr-code-text">
+            Code <b>{v.code}</b>
+          </p>
+          <ol>
+            <li>Scan the QR code with your phone camera (or open {location.host} and enter the code).</li>
+            <li>Sign in or make an account, then type your real name.</li>
+            <li>Tap the number of the seat you are actually sitting in.</li>
+            <li>Tap your coin to see your character. Keep it secret! Tap it again to turn it face down.</li>
+          </ol>
+          <h3>
+            Seats taken: {taken}/{v.playerCount}
+          </h3>
+          <ul class="tb-qr-seats">
+            {v.seats.map((s) => (
+              <li key={s.seat} class={s.name ? 'tb-qr-taken' : ''}>
+                <b>{s.seat}</b> {s.name ?? 'free'}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <button class="primary tb-big" onClick={onClose}>
+        Close
+      </button>
+    </div>
+  );
+}
+
 /** Log lines carry character ids; show names. */
 function prettyLog(t: string): string {
   return t.replace(/\b[a-z_]{3,}\b/g, (w) => (w in CHARACTER_INFO ? CHARACTER_INFO[w as CharacterId].name : w));
@@ -508,13 +573,28 @@ function Grimoire({ v, send }: { v: TableStView; send: Send }) {
   const [editing, setEditing] = useState<number | null>(null);
   return (
     <div class="tb-grim-wrap">
-      <Circle n={v.playerCount} innerRef={ref} onBackground={(x, y) => send('table:st', { op: 'note_add', x, y, text: '' })}>
+      <Circle
+        n={v.playerCount}
+        innerRef={ref}
+        onBackground={(x, y) => {
+          // Clicking away from a note you are typing in just finishes it (no new note).
+          const a = document.activeElement;
+          if (a instanceof HTMLTextAreaElement && a.closest('.tb-note')) {
+            a.blur();
+            return;
+          }
+          const w = ref.current?.getBoundingClientRect().width ?? 600;
+          send('table:st', { op: 'note_add', x: Math.min(x, Math.max(0, 1 - 156 / w)), y: Math.min(y, 0.9), text: '' });
+        }}
+      >
         {(seat) => {
           const s = v.seats[seat - 1]!;
           const c = s.character;
           return (
-            <button type="button" title="Set this seat" onClick={() => setEditing(seat)} class={`tb-token${s.dead ? ' tb-dead' : ''}${s.planned ? ' tb-token--planned' : ''}${c && CHARACTER_INFO[c].alignment === 'evil' ? ' tb-token--evil' : ''}`}>
+            <div class={`tb-token${s.dead ? ' tb-token--dead' : ''}${s.poisoned ? ' tb-token--poisoned' : ''}${s.planned ? ' tb-token--planned' : ''}${c && CHARACTER_INFO[c].alignment === 'evil' ? ' tb-token--evil' : ''}`}>
+              <button type="button" class="tb-token-main" title="Set this seat" onClick={() => setEditing(seat)}>
               <span class="tb-token-seat">{seat}</span>
+              {s.dead && <span class="tb-token-mark">☠</span>}
               {c ? <RoleIcon id={c} size={48} /> : <span class="tb-token-empty">—</span>}
               <b class="tb-token-char">{c ? CHARACTER_INFO[c].name : 'empty'}</b>
               {s.planned && <small class="tb-token-believes">set for this seat</small>}
@@ -524,8 +604,19 @@ function Grimoire({ v, send }: { v: TableStView; send: Send }) {
                 {s.name ?? 'free seat'}
                 {s.name && !s.connected ? ' (offline)' : ''}
               </span>
-              {s.name && <span class={`tb-flip ${s.flipped ? 'tb-flip--yes' : ''}`}>{s.flipped ? '👁 flipped' : 'not flipped'}</span>}
-            </button>
+              {s.name && <span class={`tb-flip ${s.seen ? 'tb-flip--yes' : ''}`}>{s.flipped ? '👁 face up' : s.seen ? '✓ seen' : 'not flipped'}</span>}
+              </button>
+              {(s.name || c) && (
+                <span class="tb-toggles">
+                  <button type="button" aria-pressed={s.dead} class={s.dead ? 'tb-on-dead' : ''} onClick={() => send('table:st', { op: 'dead', seat, dead: !s.dead })}>
+                    {s.dead ? '☠ Dead' : 'Dead'}
+                  </button>
+                  <button type="button" aria-pressed={s.poisoned} class={s.poisoned ? 'tb-on-poison' : ''} onClick={() => send('table:st', { op: 'poison', seat, poisoned: !s.poisoned })}>
+                    {s.poisoned ? '☣ Poisoned' : 'Poison'}
+                  </button>
+                </span>
+              )}
+            </div>
           );
         }}
       </Circle>
@@ -555,7 +646,7 @@ function SeatEditor({ v, seat, send, onClose }: { v: TableStView; seat: number; 
         </header>
         <p class="muted tb-small">
           {s.name
-            ? s.flipped
+            ? s.seen
               ? 'Changing the character turns their coin face-down again: they flip to see the new one.'
               : 'Changing the character swaps their face-down coin.'
             : 'Set a character for this empty seat: whoever sits here gets it.'}
@@ -652,7 +743,7 @@ function Note({ note, send, area }: { note: TableStView['notes'][number]; send: 
   };
   const onDown = (e: PointerEvent) => {
     const el = area.current;
-    if (!el) return;
+    if (!el || (e.target as HTMLElement).closest('button')) return; // the ✕ is a click, not a drag
     e.preventDefault();
     dragging.current = true;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -685,7 +776,14 @@ function Note({ note, send, area }: { note: TableStView['notes'][number]; send: 
         maxLength={500}
         placeholder="Note…"
         onFocus={() => (editing.current = true)}
-        onBlur={() => (editing.current = false)}
+        onBlur={(e) => {
+          editing.current = false;
+          // An empty note left behind is removed.
+          if (!(e.target as HTMLTextAreaElement).value.trim()) {
+            if (timer.current) clearTimeout(timer.current);
+            send('table:st', { op: 'note_del', id: note.id });
+          }
+        }}
         onInput={(e) => {
           const t = (e.target as HTMLTextAreaElement).value;
           setText(t);
@@ -741,7 +839,6 @@ function StSetup({ v, send, link }: { v: TableStView; send: Send; link: string }
   const [storyId, setStoryId] = useState(v.storyId);
   const [picked, setPicked] = useState<CharacterId[]>(v.storyId === 'custom' ? [...v.bag] : []);
   const customErrors = storyId === 'custom' ? tableBagProblems(picked, script, count).errors : [];
-  const stories = TABLE_STORIES.filter((s) => s.script === script);
   return (
     <div class="tb-setup">
       <p>
@@ -780,15 +877,7 @@ function StSetup({ v, send, link }: { v: TableStView; send: Send; link: string }
         Players: <b>{count}</b>
         <input type="range" min={5} max={15} value={count} onInput={(e) => setCount(Number((e.target as HTMLInputElement).value))} />
       </label>
-      <select value={storyId} onChange={(e) => setStoryId((e.target as HTMLSelectElement).value)}>
-        {stories.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-          </option>
-        ))}
-        <option value="random">Random setup</option>
-        <option value="custom">Choose the characters myself</option>
-      </select>
+      <StoryList script={script} value={storyId} onChange={setStoryId} />
       {storyId === 'custom' && <CharacterPicker script={script} n={count} picked={picked} onChange={setPicked} />}
       <button
         class="primary"

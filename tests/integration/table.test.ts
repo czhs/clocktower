@@ -58,6 +58,14 @@ describe('table mode', () => {
     expect(sv!.seats[1]!.name).toBe('Alice Real');
     expect(sv!.seats[3]!.flipped).toBe(false);
     expect(sv!.bag.length).toBe(5);
+    // flip back face down: the character leaves A's view, the Storyteller still knows A has seen it
+    ra.send('table:flip', { up: false });
+    await eventually(() => (views.get('a') as TablePlayerView).character === null && (views.get('a') as TablePlayerView).seen);
+    await eventually(() => (views.get('st') as TableStView).seats[1]!.flipped === false && (views.get('st') as TableStView).seats[1]!.seen);
+    // poisoned is a Storyteller-only marker
+    rs.send('table:st', { op: 'poison', seat: 2, poisoned: true });
+    await eventually(() => (views.get('st') as TableStView).seats[1]!.poisoned);
+    expect(JSON.stringify(views.get('a'))).not.toContain('poison');
     // notes are Storyteller-only
     rs.send('table:st', { op: 'note_add', x: 0.5, y: 0.5, text: 'poisoned' });
     await eventually(() => (views.get('st') as TableStView).notes.length === 1);
