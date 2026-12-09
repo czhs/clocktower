@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { lazyComponent } from '../common/lazy';
 import { DISPLAY_NAME_MAX, type AccountView } from '@ct/protocol';
 import { api } from '../../net/api';
 import { CharacterPicker, characterOf } from './CharacterPicker';
@@ -184,31 +185,52 @@ function AppearancePanel({ account, onAccountChange }: { account: AccountView; o
   );
 }
 
-/** Table mode entry: host an in-person table, or join one by its 4-letter code. */
+/** The table-hosting form lives in the (lazy) table chunk. */
+const TableCreateForm = lazyComponent(
+  () => import('../table/TableRoute').then((m) => m.TableCreateForm),
+  (failed) => <p class="muted">{failed ? 'Could not load the form. Reload the page.' : 'Loading…'}</p>,
+);
+
+/** Table mode entry: host an in-person table right here, or join one by its 4-letter code. */
 function TableEntry() {
   const [code, setCode] = useState('');
+  const [hosting, setHosting] = useState(false);
+  const ref = useRef<HTMLElement>(null);
   const ok = /^[A-Za-z]{4}$/.test(code.trim());
+  useEffect(() => {
+    // "Host a table" from the Create lobby dialog opens this form.
+    const open = () => {
+      setHosting(true);
+      setTimeout(() => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    };
+    window.addEventListener('ct:host-table', open);
+    return () => window.removeEventListener('ct:host-table', open);
+  }, []);
   return (
-    <section class="panel ct-table-entry">
+    <section class="panel ct-table-entry" ref={ref}>
       <h2>Table game (in person)</h2>
       <p class="muted">Play around a real table: everyone joins on their phone, claims a seat and flips a coin to see their character.</p>
-      <div class="ct-table-entry-row">
-        <button class="primary" onClick={() => navigate({ name: 'table', code: 'new' })}>
-          Host a table
-        </button>
-        <form
-          class="ct-table-entry-join"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (ok) navigate({ name: 'table', code: code.trim().toUpperCase() });
-          }}
-        >
-          <input value={code} maxLength={4} placeholder="CODE" aria-label="Table code" autoCapitalize="characters" onInput={(e) => setCode((e.target as HTMLInputElement).value)} />
-          <button type="submit" disabled={!ok}>
-            Join
+      {hosting ? (
+        <TableCreateForm onCancel={() => setHosting(false)} />
+      ) : (
+        <div class="ct-table-entry-row">
+          <button class="primary" onClick={() => setHosting(true)} onPointerEnter={() => void TableCreateForm.preload()}>
+            Host a table
           </button>
-        </form>
-      </div>
+          <form
+            class="ct-table-entry-join"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (ok) navigate({ name: 'table', code: code.trim().toUpperCase() });
+            }}
+          >
+            <input value={code} maxLength={4} placeholder="CODE" aria-label="Table code" autoCapitalize="characters" onInput={(e) => setCode((e.target as HTMLInputElement).value)} />
+            <button type="submit" disabled={!ok}>
+              Join
+            </button>
+          </form>
+        </div>
+      )}
     </section>
   );
 }

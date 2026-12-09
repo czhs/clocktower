@@ -31,6 +31,21 @@ export function TableRoute({ code, account }: { code: string; account: AccountVi
 // ------------------------------------------------------------------ create
 
 function CreateTable() {
+  return (
+    <div class="tb-screen">
+      <header class="tb-top">
+        <button class="ct-link" onClick={() => navigate({ name: 'home' })}>
+          ← Home
+        </button>
+        <h1>Host a table</h1>
+      </header>
+      <TableCreateForm />
+    </div>
+  );
+}
+
+/** The "host a table" form (also shown inline on the home screen). */
+export function TableCreateForm({ onCancel }: { onCancel?: () => void }) {
   const [script, setScript] = useState<TableScript>('trouble-brewing');
   const [count, setCount] = useState(7);
   const [storyId, setStoryId] = useState('tb-lantern');
@@ -57,13 +72,6 @@ function CreateTable() {
     }
   };
   return (
-    <div class="tb-screen">
-      <header class="tb-top">
-        <button class="ct-link" onClick={() => navigate({ name: 'home' })}>
-          ← Home
-        </button>
-        <h1>Host a table</h1>
-      </header>
       <div class="panel tb-create">
         <label>
           Game mode
@@ -97,8 +105,12 @@ function CreateTable() {
         <button class="primary tb-big" disabled={busy || customErrors.length > 0} onClick={create}>
           {busy ? 'Opening…' : 'Open the table'}
         </button>
+        {onCancel && (
+          <button type="button" class="ct-link" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
       </div>
-    </div>
   );
 }
 

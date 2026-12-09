@@ -47,6 +47,19 @@ export function CreateLobbyModal({ onClose, onCreated }: { onClose: () => void; 
     <div class="ct-modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <form class="panel ct-modal" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="ct-create-title">
         <h2 id="ct-create-title">Create lobby</h2>
+        <p class="ct-create-table muted">
+          Playing in person around a real table?{' '}
+          <button
+            type="button"
+            class="ct-link"
+            onClick={() => {
+              onClose();
+              window.dispatchEvent(new Event('ct:host-table'));
+            }}
+          >
+            Host a table game instead
+          </button>
+        </p>
         <div class="ct-field">
           <label for="ct-create-name">Lobby name</label>
           <div class="ct-name-row">
