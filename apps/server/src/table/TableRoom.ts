@@ -33,6 +33,8 @@ const Msg = {
   st: z.discriminatedUnion('op', [
     z.object({ op: z.literal('redeal'), script: TableCreateOptions.shape.script, playerCount: TableCreateOptions.shape.playerCount, storyId: z.string().max(40), characters: TableCreateOptions.shape.characters }),
     z.object({ op: z.literal('set_char'), seat: z.number().int().min(1).max(15), character: z.string().max(40) }),
+    z.object({ op: z.literal('plan_random'), seat: z.number().int().min(1).max(15) }),
+    z.object({ op: z.literal('unplan'), seat: z.number().int().min(1).max(15) }),
     z.object({ op: z.literal('move'), from: z.number().int().min(1).max(15), to: z.number().int().min(1).max(15) }),
     z.object({ op: z.literal('kick'), seat: z.number().int().min(1).max(15) }),
     z.object({ op: z.literal('dead'), seat: z.number().int().min(1).max(15), dead: z.boolean() }),
@@ -318,6 +320,20 @@ export class TableRoom extends Room {
           if (old && old !== c) this.refreshShown();
           this.refreshShown();
           this.note(`Storyteller set empty seat ${cmd.seat} to ${c}`);
+        }
+      } else if (cmd.op === 'plan_random' || cmd.op === 'unplan') {
+        if (cmd.seat > this.playerCount) throw new Error('No such seat');
+        if (this.seatHolder(cmd.seat)) throw new Error('That seat already has a player');
+        this.planned.delete(cmd.seat);
+        if (cmd.op === 'plan_random') {
+          // A random coin still in the bag that no other empty seat is holding.
+          const taken = this.takenCoins();
+          const reserved = new Set(this.planned.values());
+          const free = this.deal.coins.filter((c, k) => !taken.has(k) && !reserved.has(c));
+          if (!free.length) throw new Error('No characters left in the bag');
+          const c = free[Math.floor(this.rng() * free.length)]!;
+          this.planned.set(cmd.seat, c);
+          this.note(`Storyteller drew ${c} from the bag for empty seat ${cmd.seat}`);
         }
       } else if (cmd.op === 'move') {
         if (cmd.from > this.playerCount || cmd.to > this.playerCount || cmd.from === cmd.to) throw new Error('No such seat');

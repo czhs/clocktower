@@ -677,6 +677,14 @@ function SeatEditor({ v, seat, send, onClose }: { v: TableStView; seat: number; 
             ))}
           </select>
         </label>
+        {!s.name && (
+          <div class="tb-seg">
+            <button class="primary" onClick={() => send('table:st', { op: 'plan_random', seat })}>
+              {s.planned ? 'Draw another from the bag' : 'Assign a random one from the bag'}
+            </button>
+            {s.planned && <button onClick={() => send('table:st', { op: 'unplan', seat })}>Unassign</button>}
+          </div>
+        )}
         <label class="tb-field">
           Move to seat (swaps with whoever is there)
           <select

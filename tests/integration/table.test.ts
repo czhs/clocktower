@@ -116,6 +116,13 @@ describe('table mode: the Storyteller sets the table', () => {
     ra.send('table:flip', {});
     await eventually(() => (views.get('a') as TablePlayerView).character === 'empath');
     expect((views.get('st') as TableStView).bag.filter((c) => c === 'empath').length).toBe(1);
+    // empty seat 4: a random character from the bag, then unassigned again
+    rs.send('table:st', { op: 'plan_random', seat: 4 });
+    await eventually(() => (views.get('st') as TableStView).seats[3]!.planned);
+    const drawn = (views.get('st') as TableStView).seats[3]!.character!;
+    expect((views.get('st') as TableStView).undealt).toContain(drawn);
+    rs.send('table:st', { op: 'unplan', seat: 4 });
+    await eventually(() => !(views.get('st') as TableStView).seats[3]!.planned);
     // move seat 3 -> 5
     rs.send('table:st', { op: 'move', from: 3, to: 5 });
     await eventually(() => (views.get('a') as TablePlayerView).seat === 5);
