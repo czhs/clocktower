@@ -4,12 +4,15 @@ import { matchMaker } from '@colyseus/core';
 import { z } from 'zod';
 import type { Services } from '../services.js';
 import { currentAccount, currentSid, handler, HttpError, parseBody, rateLimit, requireAccount } from '../auth/http.js';
+import { CHARACTER_INFO, type CharacterId } from '@ct/protocol';
+import { tableBagProblems } from '@ct/rules';
 import { MAX_TABLES, tables } from './registry.js';
 
 const CreateTable = z.object({
   script: z.enum(['trouble-brewing', 'bad-moon-rising', 'sects-and-violets']),
   playerCount: z.number().int().min(5).max(15),
   storyId: z.string().max(40),
+  characters: z.array(z.string().max(40)).max(15).optional(),
 });
 
 const CODE_RE = /^[A-Za-z]{4}$/;
@@ -24,6 +27,12 @@ export function tablesRouter(services: Services): express.Router {
     rateLimit(services.limits.createLobby, (_req, res) => currentAccount(res).id),
     handler(async (req, res) => {
       const body = parseBody(CreateTable, req.body);
+      if (body.storyId === 'custom') {
+        const bag = (body.characters ?? []) as CharacterId[];
+        if (bag.some((c) => !(c in CHARACTER_INFO))) throw new HttpError(400, 'bad_request', 'Unknown character');
+        const { errors } = tableBagProblems(bag, body.script, body.playerCount);
+        if (errors.length) throw new HttpError(400, 'bad_request', errors.join('; '));
+      }
       if (tables.size >= MAX_TABLES) throw new HttpError(503, 'internal', 'Too many tables open right now; try again later');
       const account = currentAccount(res);
       const code = tables.newCode();

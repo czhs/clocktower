@@ -4,8 +4,9 @@
 import { randomBytes } from 'node:crypto';
 import { Room, ServerError, type Client } from '@colyseus/core';
 import { z } from 'zod';
+import { CHARACTER_INFO, charactersOfScript } from '@ct/protocol';
 import type { CharacterId, TableNote, TablePlayerView, TableScript, TableStView } from '@ct/protocol';
-import { dealTable, randomTableStory, tableStoryById, type TableDeal, type TableStory } from '@ct/rules';
+import { dealTable, dealTableBag, randomTableStory, tableBagProblems, tableShown, tableStoryById, type TableDeal, type TableStory } from '@ct/rules';
 import { getServices, type Services } from '../services.js';
 import { tables } from './registry.js';
 
@@ -19,6 +20,8 @@ export const TableCreateOptions = z.object({
   storyId: z.string().max(40),
   stAccountId: z.string().max(80),
   stName: z.string().max(80),
+  /** storyId 'custom': the Storyteller's own pick. */
+  characters: z.array(z.string().max(40)).max(15).optional(),
 });
 
 const Msg = {
@@ -27,7 +30,9 @@ const Msg = {
   unclaim: z.object({}).passthrough(),
   flip: z.object({}).passthrough(),
   st: z.discriminatedUnion('op', [
-    z.object({ op: z.literal('redeal'), script: TableCreateOptions.shape.script, playerCount: TableCreateOptions.shape.playerCount, storyId: z.string().max(40) }),
+    z.object({ op: z.literal('redeal'), script: TableCreateOptions.shape.script, playerCount: TableCreateOptions.shape.playerCount, storyId: z.string().max(40), characters: TableCreateOptions.shape.characters }),
+    z.object({ op: z.literal('set_char'), seat: z.number().int().min(1).max(15), character: z.string().max(40) }),
+    z.object({ op: z.literal('move'), from: z.number().int().min(1).max(15), to: z.number().int().min(1).max(15) }),
     z.object({ op: z.literal('kick'), seat: z.number().int().min(1).max(15) }),
     z.object({ op: z.literal('dead'), seat: z.number().int().min(1).max(15), dead: z.boolean() }),
     z.object({ op: z.literal('note_add'), x: z.number().min(0).max(1), y: z.number().min(0).max(1), text: z.string().max(500) }),
@@ -65,6 +70,8 @@ export class TableRoom extends Room {
   private stName = '';
   private members = new Map<string, Member>();
   private dead = new Set<number>();
+  /** Characters the Storyteller set for EMPTY seats: whoever sits there gets it. */
+  private planned = new Map<number, CharacterId>();
   private notes: TableNote[] = [];
   private log: { at: number; text: string }[] = [];
   private lastActive = Date.now();
@@ -78,7 +85,7 @@ export class TableRoom extends Room {
     this.autoDispose = false;
     this.patchRate = 0;
     this.maxClients = 40;
-    this.redeal(o.script, o.playerCount, o.storyId);
+    this.redeal(o.script, o.playerCount, o.storyId, o.characters);
     this.onMessage('*', (client, type, message) => {
       try {
         this.handle(client, String(type), message);
@@ -165,23 +172,59 @@ export class TableRoom extends Room {
     return s;
   }
 
-  /** A random coin not yet dealt to anyone (null = bag empty). */
-  private drawCoin(): number | null {
+  /** A random coin not yet dealt to anyone (null = bag empty); `want` = the coin with that character if it is free. */
+  private drawCoin(want?: CharacterId): number | null {
     const taken = this.takenCoins();
     const free = this.deal.coins.map((_, i) => i).filter((i) => !taken.has(i));
     if (!free.length) return null;
-    const r = randomBytes(4).readUInt32BE(0) / 2 ** 32;
-    return free[Math.floor(r * free.length)]!;
+    if (want) {
+      const exact = free.find((i) => this.deal.coins[i] === want);
+      if (exact !== undefined) return exact;
+    }
+    // Never hand out a coin reserved for another (empty) seat, unless nothing else is left.
+    const reserved = new Set(this.planned.values());
+    const open = free.filter((i) => !reserved.has(this.deal.coins[i]!));
+    const pool = open.length ? open : free;
+    const i = pool[Math.floor(this.rng() * pool.length)]!;
+    if (want) this.deal.coins[i] = want;
+    return i;
   }
 
-  private redeal(script: TableScript, playerCount: number, storyId: string) {
-    const rng = () => randomBytes(4).readUInt32BE(0) / 2 ** 32;
-    const preset = tableStoryById(storyId);
-    this.story = preset && preset.script === script ? preset : randomTableStory(script, rng);
+  /** Put `c` on coin `i`: swap with a free coin that already has it, else overwrite. */
+  private setCoin(i: number, c: CharacterId) {
+    const taken = this.takenCoins();
+    const j = this.deal.coins.findIndex((x, k) => x === c && k !== i && !taken.has(k));
+    if (j >= 0) [this.deal.coins[i], this.deal.coins[j]] = [this.deal.coins[j]!, this.deal.coins[i]!];
+    else this.deal.coins[i] = c;
+    this.refreshShown();
+  }
+
+  private refreshShown() {
+    const r = tableShown(this.deal.coins, this.deal.believes, this.script, this.rng);
+    this.deal.shown = r.shown;
+    this.deal.believes = r.believes;
+  }
+
+  private rng = () => randomBytes(4).readUInt32BE(0) / 2 ** 32;
+
+  private redeal(script: TableScript, playerCount: number, storyId: string, characters?: readonly string[]) {
+    const rng = this.rng;
+    if (storyId === 'custom') {
+      const bag = (characters ?? []) as CharacterId[];
+      const { errors } = tableBagProblems(bag.filter((c) => c in CHARACTER_INFO), script, playerCount);
+      if (bag.some((c) => !(c in CHARACTER_INFO))) errors.push('Unknown character');
+      if (errors.length) throw new Error(errors.join('; '));
+      this.story = { id: 'custom', script, name: "Storyteller's choice", blurb: '', demon: bag.find((c) => CHARACTER_INFO[c].type === 'demon')!, minions: [], outsiders: [], townsfolk: [] };
+      this.deal = dealTableBag(bag, script, rng);
+    } else {
+      const preset = tableStoryById(storyId);
+      this.story = preset && preset.script === script ? preset : randomTableStory(script, rng);
+      this.deal = dealTable(this.story, playerCount, rng);
+    }
     this.script = script;
     this.playerCount = playerCount;
-    this.deal = dealTable(this.story, playerCount, rng);
     this.dead.clear();
+    this.planned.clear();
     // Seated players keep their seat (if it still exists) and get a fresh face-down coin.
     for (const m of this.members.values()) {
       m.coin = null;
@@ -210,7 +253,8 @@ export class TableRoom extends Room {
       if (holder && holder !== m) throw new Error(`Seat ${seat} is taken`);
       if (m.flipped && m.seat !== null) throw new Error('You already flipped your coin: ask the Storyteller to move you');
       m.seat = seat;
-      if (m.coin === null) m.coin = this.drawCoin();
+      if (m.coin === null) m.coin = this.drawCoin(this.planned.get(seat));
+      this.planned.delete(seat);
       if (m.coin === null) throw new Error('No coins left');
       this.note(`${m.name} sat in seat ${seat}`);
     } else if (type === 'table:unclaim') {
@@ -232,8 +276,55 @@ export class TableRoom extends Room {
       if (!this.isSt(client)) throw new Error('Only the Storyteller can do that');
       const cmd = Msg.st.parse(raw);
       if (cmd.op === 'redeal') {
-        this.redeal(cmd.script, cmd.playerCount, cmd.storyId);
+        this.redeal(cmd.script, cmd.playerCount, cmd.storyId, cmd.characters);
         this.note(`Storyteller re-dealt: ${this.story.name}, ${cmd.playerCount} players`);
+      } else if (cmd.op === 'set_char') {
+        const c = cmd.character as CharacterId;
+        if (!(c in CHARACTER_INFO) || !charactersOfScript(this.script).includes(c)) throw new Error('Not a character on this script');
+        if (cmd.seat > this.playerCount) throw new Error('No such seat');
+        const h = this.seatHolder(cmd.seat);
+        if (h && h.coin !== null) {
+          this.setCoin(h.coin, c);
+          if (h.flipped) {
+            h.flipped = false; // they flip again to see their new character
+            h.flippedAt = null;
+          }
+          this.note(`Storyteller set seat ${cmd.seat} (${h.name}) to ${c}`);
+        } else {
+          // Empty seat: make sure a free coin carries it, and reserve it for this seat.
+          const taken = this.takenCoins();
+          const reserved = new Set([...this.planned.entries()].filter(([seat]) => seat !== cmd.seat).map(([, x]) => x));
+          if (!this.deal.coins.some((x, k) => x === c && !taken.has(k))) {
+            const free = this.deal.coins.map((_, k) => k).filter((k) => !taken.has(k) && !reserved.has(this.deal.coins[k]!) && this.deal.coins[k] !== this.planned.get(cmd.seat));
+            const k = free[0] ?? this.deal.coins.findIndex((_, k2) => !taken.has(k2));
+            if (k < 0) throw new Error('No free coins left');
+            this.deal.coins[k] = c;
+          }
+          const old = this.planned.get(cmd.seat);
+          this.planned.set(cmd.seat, c);
+          if (old && old !== c) this.refreshShown();
+          this.refreshShown();
+          this.note(`Storyteller set empty seat ${cmd.seat} to ${c}`);
+        }
+      } else if (cmd.op === 'move') {
+        if (cmd.from > this.playerCount || cmd.to > this.playerCount || cmd.from === cmd.to) throw new Error('No such seat');
+        const a = this.seatHolder(cmd.from);
+        const b = this.seatHolder(cmd.to);
+        if (a) a.seat = cmd.to;
+        if (b) b.seat = cmd.from;
+        const pa = this.planned.get(cmd.from);
+        const pb = this.planned.get(cmd.to);
+        this.planned.delete(cmd.from);
+        this.planned.delete(cmd.to);
+        if (pa) this.planned.set(cmd.to, pa);
+        if (pb) this.planned.set(cmd.from, pb);
+        const da = this.dead.has(cmd.from);
+        const db = this.dead.has(cmd.to);
+        this.dead.delete(cmd.from);
+        this.dead.delete(cmd.to);
+        if (da) this.dead.add(cmd.to);
+        if (db) this.dead.add(cmd.from);
+        this.note(`Storyteller swapped seats ${cmd.from} and ${cmd.to}`);
       } else if (cmd.op === 'kick') {
         const h = this.seatHolder(cmd.seat);
         if (h) {
@@ -315,13 +406,15 @@ export class TableRoom extends Room {
       seats: this.seatsList().map((seat) => {
         const h = this.seatHolder(seat);
         const coin = h?.coin ?? null;
+        const planned = coin === null ? (this.planned.get(seat) ?? null) : null;
         return {
+          planned: planned !== null,
           seat,
           name: h?.name ?? null,
           accountId: h?.accountId ?? null,
           connected: !!h?.client,
-          character: coin !== null ? this.deal.coins[coin]! : null,
-          shown: coin !== null ? this.deal.shown[coin]! : null,
+          character: coin !== null ? this.deal.coins[coin]! : planned,
+          shown: coin !== null ? this.deal.shown[coin]! : planned ? this.deal.shown[this.deal.coins.indexOf(planned)] ?? planned : null,
           flipped: !!h?.flipped,
           flippedAt: h?.flippedAt ?? null,
           dead: this.dead.has(seat),

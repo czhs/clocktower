@@ -38,7 +38,9 @@ export interface TableSeatSt {
   name: string | null;
   accountId: string | null;
   connected: boolean;
-  /** The true character dealt to this seat (null = free seat, no coin yet). */
+  /** The Storyteller set this EMPTY seat's character: whoever sits there gets it. */
+  planned: boolean;
+  /** The true character dealt to this seat (or planned for it; null = free seat, no coin yet). */
   character: CharacterId | null;
   /** What the coin shows its holder (differs for the Drunk / Lunatic). */
   shown: CharacterId | null;
@@ -82,6 +84,7 @@ export type TableView = TablePlayerView | TableStView;
 export interface CreateTableRequest {
   script: TableScript;
   playerCount: number;
-  /** A preset story id, or 'random'. */
+  /** A preset story id, 'random', or 'custom' (then `characters` is the exact bag). */
   storyId: string;
+  characters?: CharacterId[];
 }

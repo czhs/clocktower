@@ -96,3 +96,15 @@
 .tb-setup p, .tb-setup h3 { margin: 0; }
 .tb-setup label { display: flex; flex-direction: column; }
 .tb-center-text { text-align: center; }
+
+/* Storyteller sets the table: character picker + seat editor */
+.tb-picker { display: flex; flex-direction: column; gap: 6px; }
+.tb-pick { cursor: pointer; color: var(--text); opacity: 0.6; min-height: 36px; }
+.tb-pick--on { opacity: 1; border-color: var(--accent); background: var(--accent-deep); }
+.tb-ok { color: var(--ok); }
+button.tb-token { font: inherit; color: var(--text); cursor: pointer; }
+button.tb-token:hover { border-color: var(--accent); }
+.tb-token--planned { border-style: dashed; }
+.tb-seat-editor { width: min(440px, 100%); display: flex; flex-direction: column; gap: 12px; margin-top: 10vh; }
+.tb-field { display: flex; flex-direction: column; gap: 4px; }
+.tb-field select { font-size: 1rem; padding: 8px; }

@@ -73,3 +73,44 @@ describe('table mode', () => {
     expect(t.status).toBe(404);
   });
 });
+
+describe('table mode: the Storyteller sets the table', () => {
+  it('custom bag, set a seat character (seated and empty), move seats', async () => {
+    const [st, a] = await makeBots(2, 'tbl3', server.url, server.wsUrl);
+    const bad = await st!.api.req('POST', '/api/tables', { script: 'trouble-brewing', playerCount: 5, storyId: 'custom', characters: ['imp', 'chef'] });
+    expect(bad.status).toBe(400);
+    const characters = ['imp', 'poisoner', 'chef', 'empath', 'monk'];
+    const created = await st!.api.req<{ code: string }>('POST', '/api/tables', { script: 'trouble-brewing', playerCount: 5, storyId: 'custom', characters });
+    expect(created.status).toBe(201);
+    const views = new Map<string, any>();
+    const join = async (bot: typeof st, key: string) => {
+      const t = await bot!.api.req<{ roomId: string; ticket: string }>('POST', `/api/tables/${created.body.code}/ticket`, {});
+      const room = await new Client(server.wsUrl).joinById(t.body.roomId, { ticket: t.body.ticket });
+      room.onMessage('table:view', (v) => views.set(key, v));
+      room.onMessage('table:error', () => undefined);
+      rooms.push(room);
+      return room;
+    };
+    const rs = await join(st, 'st');
+    const ra = await join(a, 'a');
+    await eventually(() => views.get('st') && views.get('a'));
+    expect([...(views.get('st') as TableStView).bag].sort()).toEqual([...characters].sort());
+    // empty seat 3 set to Monk: whoever sits there gets the Monk
+    rs.send('table:st', { op: 'set_char', seat: 3, character: 'monk' });
+    await eventually(() => (views.get('st') as TableStView).seats[2]!.planned);
+    ra.send('table:name', { name: 'Ann' });
+    ra.send('table:claim', { seat: 3 });
+    ra.send('table:flip', {});
+    await eventually(() => (views.get('a') as TablePlayerView).character === 'monk');
+    // seated + flipped: set to Empath -> face-down again, then flips to Empath
+    rs.send('table:st', { op: 'set_char', seat: 3, character: 'empath' });
+    await eventually(() => (views.get('a') as TablePlayerView).flipped === false);
+    ra.send('table:flip', {});
+    await eventually(() => (views.get('a') as TablePlayerView).character === 'empath');
+    expect((views.get('st') as TableStView).bag.filter((c) => c === 'empath').length).toBe(1);
+    // move seat 3 -> 5
+    rs.send('table:st', { op: 'move', from: 3, to: 5 });
+    await eventually(() => (views.get('a') as TablePlayerView).seat === 5);
+    expect((views.get('st') as TableStView).seats[4]!.name).toBe('Ann');
+  });
+});

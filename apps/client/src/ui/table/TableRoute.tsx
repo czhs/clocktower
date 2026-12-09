@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Client, type Room } from 'colyseus.js';
 import { CHARACTER_INFO, SCRIPT_INFO, charactersOfScript, type AccountView, type CharacterId, type TablePlayerView, type TableScript, type TableStView, type TableView } from '@ct/protocol';
-import { TABLE_STORIES, tableNightSheet, tableStoryBag, tableStoriesFor, type TableScriptId } from '@ct/rules';
+import { TABLE_STORIES, tableBagProblems, tableNightSheet, tableStoryBag, tableStoriesFor, type TableScriptId } from '@ct/rules';
 import { RoleIcon } from '../common/RoleIcon';
 import { navigate } from '../common/route';
 import { wsEndpoint } from '../../net/room';
@@ -33,6 +33,7 @@ function CreateTable() {
   const [script, setScript] = useState<TableScript>('trouble-brewing');
   const [count, setCount] = useState(7);
   const [storyId, setStoryId] = useState('tb-lantern');
+  const [picked, setPicked] = useState<CharacterId[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const stories = tableStoriesFor(script);
@@ -40,12 +41,14 @@ function CreateTable() {
   const pickScript = (s: TableScript) => {
     setScript(s);
     setStoryId(tableStoriesFor(s)[0]!.id);
+    setPicked([]);
   };
+  const customErrors = storyId === 'custom' ? tableBagProblems(picked, script, count).errors : [];
   const create = async () => {
     setBusy(true);
     setError(null);
     try {
-      const r = await post<{ code: string }>('/api/tables', { script, playerCount: count, storyId });
+      const r = await post<{ code: string }>('/api/tables', { script, playerCount: count, storyId, ...(storyId === 'custom' ? { characters: picked } : {}) });
       navigate({ name: 'table', code: r.code });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -85,9 +88,12 @@ function CreateTable() {
               </option>
             ))}
             <option value="random">Random setup</option>
+            <option value="custom">Choose the characters myself</option>
           </select>
         </label>
-        {story ? (
+        {storyId === 'custom' ? (
+          <CharacterPicker script={script} n={count} picked={picked} onChange={setPicked} />
+        ) : story ? (
           <>
             <p class="muted tb-small">{story.blurb}</p>
             <BagPreview bag={tableStoryBag(story, count)} />
@@ -96,10 +102,41 @@ function CreateTable() {
           <p class="muted tb-small">A random legal setup from the whole script, drawn when the table opens.</p>
         )}
         {error && <p class="tb-error">{error}</p>}
-        <button class="primary tb-big" disabled={busy} onClick={create}>
+        <button class="primary tb-big" disabled={busy || customErrors.length > 0} onClick={create}>
           {busy ? 'Opening…' : 'Open the table'}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** The Storyteller picks the exact characters in the bag. Nonstandard counts are allowed (flagged). */
+function CharacterPicker({ script, n, picked, onChange }: { script: TableScript; n: number; picked: CharacterId[]; onChange: (p: CharacterId[]) => void }) {
+  const chars = charactersOfScript(script);
+  const { errors, warnings } = tableBagProblems(picked, script, n);
+  const toggle = (c: CharacterId) => onChange(picked.includes(c) ? picked.filter((x) => x !== c) : [...picked, c]);
+  return (
+    <div class="tb-picker">
+      <p class={`tb-small ${picked.length === n ? 'tb-ok' : ''}`}>
+        <b>
+          {picked.length}/{n}
+        </b>{' '}
+        picked. {picked.length === n ? (errors.length ? errors[0] : (warnings[0] ?? 'Standard setup.')) : (warnings[0] ?? '')}
+      </p>
+      {TYPES.map((t) => (
+        <div key={t} class="tb-bag-row">
+          <span class="tb-bag-type">
+            {TYPE_LABEL[t]} ({picked.filter((c) => CHARACTER_INFO[c].type === t).length})
+          </span>
+          {chars
+            .filter((c) => CHARACTER_INFO[c].type === t)
+            .map((c) => (
+              <button key={c} type="button" class={`tb-chip tb-pick${picked.includes(c) ? ' tb-pick--on' : ''}`} aria-pressed={picked.includes(c)} title={CHARACTER_INFO[c].ability} onClick={() => toggle(c)}>
+                <RoleIcon id={c} size={32} label={false} /> {CHARACTER_INFO[c].name}
+              </button>
+            ))}
+        </div>
+      ))}
     </div>
   );
 }
@@ -468,6 +505,7 @@ function prettyLog(t: string): string {
 
 function Grimoire({ v, send }: { v: TableStView; send: Send }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [editing, setEditing] = useState<number | null>(null);
   return (
     <div class="tb-grim-wrap">
       <Circle n={v.playerCount} innerRef={ref} onBackground={(x, y) => send('table:st', { op: 'note_add', x, y, text: '' })}>
@@ -475,10 +513,11 @@ function Grimoire({ v, send }: { v: TableStView; send: Send }) {
           const s = v.seats[seat - 1]!;
           const c = s.character;
           return (
-            <div class={`tb-token${s.dead ? ' tb-dead' : ''}${c && CHARACTER_INFO[c].alignment === 'evil' ? ' tb-token--evil' : ''}`}>
+            <button type="button" title="Set this seat" onClick={() => setEditing(seat)} class={`tb-token${s.dead ? ' tb-dead' : ''}${s.planned ? ' tb-token--planned' : ''}${c && CHARACTER_INFO[c].alignment === 'evil' ? ' tb-token--evil' : ''}`}>
               <span class="tb-token-seat">{seat}</span>
               {c ? <RoleIcon id={c} size={48} /> : <span class="tb-token-empty">—</span>}
               <b class="tb-token-char">{c ? CHARACTER_INFO[c].name : 'empty'}</b>
+              {s.planned && <small class="tb-token-believes">set for this seat</small>}
               {s.shown && s.shown !== c && <small class="tb-token-believes">thinks: {CHARACTER_INFO[s.shown].name}</small>}
               {s.redHerring && <small class="tb-token-believes">red herring</small>}
               <span class="tb-token-name">
@@ -486,25 +525,108 @@ function Grimoire({ v, send }: { v: TableStView; send: Send }) {
                 {s.name && !s.connected ? ' (offline)' : ''}
               </span>
               {s.name && <span class={`tb-flip ${s.flipped ? 'tb-flip--yes' : ''}`}>{s.flipped ? '👁 flipped' : 'not flipped'}</span>}
-              {s.name && (
-                <span class="tb-token-actions">
-                  <button onClick={() => send('table:st', { op: 'dead', seat, dead: !s.dead })}>{s.dead ? 'Revive' : 'Dead'}</button>
-                  <button
-                    onClick={() => {
-                      if (confirm(`Clear seat ${seat} (${s.name})? Their coin goes back in the bag.`)) send('table:st', { op: 'kick', seat });
-                    }}
-                  >
-                    Clear
-                  </button>
-                </span>
-              )}
-            </div>
+            </button>
           );
         }}
       </Circle>
       {v.notes.map((n) => (
         <Note key={n.id} note={n} send={send} area={ref} />
       ))}
+      {editing !== null && v.seats[editing - 1] && <SeatEditor v={v} seat={editing} send={send} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}
+
+/** Storyteller: set a seat's character, move / swap players, mark dead, clear the seat. */
+function SeatEditor({ v, seat, send, onClose }: { v: TableStView; seat: number; send: Send; onClose: () => void }) {
+  const s = v.seats[seat - 1]!;
+  const chars = charactersOfScript(v.script);
+  return (
+    <div class="tb-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div class="panel tb-sheet tb-seat-editor" role="dialog" aria-label={`Seat ${seat}`}>
+        <header>
+          <h2>
+            Seat {seat}
+            {s.name ? ` · ${s.name}` : ' · empty'}
+          </h2>
+          <button onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </header>
+        <p class="muted tb-small">
+          {s.name
+            ? s.flipped
+              ? 'Changing the character turns their coin face-down again: they flip to see the new one.'
+              : 'Changing the character swaps their face-down coin.'
+            : 'Set a character for this empty seat: whoever sits here gets it.'}
+        </p>
+        <label class="tb-field">
+          Character
+          <select
+            value={s.character ?? ''}
+            onChange={(e) => {
+              const c = (e.target as HTMLSelectElement).value;
+              if (c) send('table:st', { op: 'set_char', seat, character: c });
+            }}
+          >
+            <option value="" disabled>
+              {s.character ? '' : 'Random (from the bag)'}
+            </option>
+            {TYPES.map((t) => (
+              <optgroup key={t} label={TYPE_LABEL[t]}>
+                {chars
+                  .filter((c) => CHARACTER_INFO[c].type === t)
+                  .map((c) => (
+                    <option key={c} value={c}>
+                      {CHARACTER_INFO[c].name}
+                      {v.seats.some((x) => x.seat !== seat && x.character === c) ? ' (also at another seat)' : ''}
+                    </option>
+                  ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <label class="tb-field">
+          Move to seat (swaps with whoever is there)
+          <select
+            value=""
+            onChange={(e) => {
+              const to = Number((e.target as HTMLSelectElement).value);
+              if (to) {
+                send('table:st', { op: 'move', from: seat, to });
+                onClose();
+              }
+            }}
+          >
+            <option value="">Choose a seat…</option>
+            {v.seats
+              .filter((x) => x.seat !== seat)
+              .map((x) => (
+                <option key={x.seat} value={x.seat}>
+                  {x.seat}. {x.name ?? 'empty'}
+                </option>
+              ))}
+          </select>
+        </label>
+        {s.name && (
+          <div class="tb-seg">
+            <button onClick={() => send('table:st', { op: 'dead', seat, dead: !s.dead })}>{s.dead ? 'Mark alive' : 'Mark dead'}</button>
+            <button
+              onClick={() => {
+                if (confirm(`Clear seat ${seat} (${s.name})? Their coin goes back in the bag.`)) {
+                  send('table:st', { op: 'kick', seat });
+                  onClose();
+                }
+              }}
+            >
+              Clear seat
+            </button>
+          </div>
+        )}
+        <button class="primary" onClick={onClose}>
+          Done
+        </button>
+      </div>
     </div>
   );
 }
@@ -617,6 +739,8 @@ function StSetup({ v, send, link }: { v: TableStView; send: Send; link: string }
   const [script, setScript] = useState<TableScript>(v.script);
   const [count, setCount] = useState(v.playerCount);
   const [storyId, setStoryId] = useState(v.storyId);
+  const [picked, setPicked] = useState<CharacterId[]>(v.storyId === 'custom' ? [...v.bag] : []);
+  const customErrors = storyId === 'custom' ? tableBagProblems(picked, script, count).errors : [];
   const stories = TABLE_STORIES.filter((s) => s.script === script);
   return (
     <div class="tb-setup">
@@ -644,6 +768,7 @@ function StSetup({ v, send, link }: { v: TableStView; send: Send; link: string }
             class={s === script ? 'primary' : ''}
             onClick={() => {
               setScript(s);
+              setPicked([]);
               setStoryId(TABLE_STORIES.find((x) => x.script === s)!.id);
             }}
           >
@@ -662,11 +787,14 @@ function StSetup({ v, send, link }: { v: TableStView; send: Send; link: string }
           </option>
         ))}
         <option value="random">Random setup</option>
+        <option value="custom">Choose the characters myself</option>
       </select>
+      {storyId === 'custom' && <CharacterPicker script={script} n={count} picked={picked} onChange={setPicked} />}
       <button
         class="primary"
+        disabled={customErrors.length > 0}
         onClick={() => {
-          if (confirm('Re-deal? Every seated player gets a new face-down coin and must flip again.')) send('table:st', { op: 'redeal', script, playerCount: count, storyId });
+          if (confirm('Re-deal? Every seated player gets a new face-down coin and must flip again.')) send('table:st', { op: 'redeal', script, playerCount: count, storyId, ...(storyId === 'custom' ? { characters: picked } : {}) });
         }}
       >
         Re-deal coins

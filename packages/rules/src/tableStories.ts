@@ -167,11 +167,50 @@ export interface TableDeal {
 
 /** Shuffle the story's bag into coins and settle the Drunk's belief, red herring and bluffs. */
 export function dealTable(story: TableStory, n: number, rng: Rng): TableDeal {
-  const coins = shuffle(rng, tableStoryBag(story, n));
+  return dealTableBag(tableStoryBag(story, n), story.script, rng);
+}
+
+/** Deal an explicit bag (the Storyteller's own pick). */
+export function dealTableBag(bag: readonly CharacterId[], script: TableScriptId, rng: Rng): TableDeal {
+  const coins = shuffle(rng, bag);
   const bySeat = new Map<number, CharacterId>(coins.map((c, i) => [i, c]));
-  const a = completeAssignment({ bySeat, drunkBelieves: null, redHerringSeat: null, demonBluffs: [], script: story.script }, rng);
-  const shown = coins.map((c) => (ROLES[c]?.believesOther && a.drunkBelieves ? a.drunkBelieves : c));
-  return { coins, shown, redHerring: a.redHerringSeat, believes: a.drunkBelieves, bluffs: a.demonBluffs };
+  const a = completeAssignment({ bySeat, drunkBelieves: null, redHerringSeat: null, demonBluffs: [], script }, rng);
+  const { shown, believes } = tableShown(coins, a.drunkBelieves, script, rng);
+  return { coins, shown, redHerring: a.redHerringSeat, believes, bluffs: a.demonBluffs };
+}
+
+/**
+ * What each coin shows its holder. A `believesOther` character (Drunk: a Townsfolk, Lunatic: a
+ * Demon) shows `believes`; a missing or no-longer-valid belief is re-picked from the script.
+ */
+export function tableShown(coins: readonly CharacterId[], believes: CharacterId | null, script: TableScriptId, rng: Rng): { shown: CharacterId[]; believes: CharacterId | null } {
+  const believer = coins.find((c) => ROLES[c]?.believesOther);
+  let b: CharacterId | null = null;
+  if (believer) {
+    const t = ROLES[believer]!.believesOther!;
+    const ok = (c: CharacterId | null): c is CharacterId => !!c && CHARACTER_INFO[c].type === t && !coins.includes(c);
+    b = ok(believes) ? believes : (shuffle(rng, charactersOfScript(script).filter((c) => ok(c)))[0] ?? null);
+  }
+  return { shown: coins.map((c) => (ROLES[c]?.believesOther && b ? b : c)), believes: b };
+}
+
+/** Problems with a hand-picked bag (empty = fine). Nonstandard counts are allowed, only flagged. */
+export function tableBagProblems(bag: readonly CharacterId[], script: TableScriptId, n: number): { errors: string[]; warnings: string[] } {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const pool = new Set(charactersOfScript(script));
+  if (bag.length !== n) errors.push(`Pick exactly ${n} characters (${bag.length} picked)`);
+  if (new Set(bag).size !== bag.length) errors.push('A character is picked twice');
+  if (bag.some((c) => !pool.has(c))) errors.push('A character is not on this script');
+  const count = (t: string) => bag.filter((c) => CHARACTER_INFO[c].type === t).length;
+  if (count('demon') < 1) errors.push('Pick a Demon');
+  if (!errors.length && n >= 5 && n <= 15) {
+    const want = setupCounts(n, bag);
+    const got = { townsfolk: count('townsfolk'), outsiders: count('outsider'), minions: count('minion'), demons: count('demon') };
+    if (got.townsfolk !== want.townsfolk || got.outsiders !== want.outsiders || got.minions !== want.minions || got.demons !== want.demons)
+      warnings.push(`Standard for ${n}: ${want.townsfolk} Townsfolk, ${want.outsiders} Outsiders, ${want.minions} Minions, ${want.demons} Demon`);
+  }
+  return { errors, warnings };
 }
 
 // ------------------------------------------------------------------------------ night sheet
