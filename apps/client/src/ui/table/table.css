@@ -66,7 +66,7 @@
 /* Storyteller */
 .tb-st-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
 @media (min-width: 980px) { .tb-st-grid { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; } .tb-side { position: sticky; top: 8px; max-height: calc(100dvh - 24px); overflow-y: auto; } }
-.tb-grim-wrap { position: relative; width: min(100%, 720px, calc(100dvh - 110px)); min-width: 300px; margin: 0 auto; }
+.tb-grim-wrap { position: relative; width: min(100%, 720px, calc(100dvh - 110px)); min-width: 300px; margin: 0 auto; flex: 0 1 auto; }
 .tb-st .tb-circle { width: 100%; min-width: 0; cursor: copy; }
 .tb-st-grid > div { min-width: 0; }
 .tb-token { width: clamp(66px, 11vw, 100px); display: flex; flex-direction: column; align-items: center; text-align: center; background: var(--panel-raised); border: 2px solid var(--good); border-radius: 10px; padding: 4px 2px; font-size: 0.72rem; line-height: 1.15; cursor: default; position: relative; }
@@ -145,3 +145,48 @@ button.tb-token:hover { border-color: var(--accent); }
 .tb-qr-seats li { padding: 3px 8px; border: 1px dashed var(--border-strong); border-radius: var(--radius); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb-qr-seats li.tb-qr-taken { border-style: solid; border-color: var(--accent); color: var(--text); }
 .tb-qr-link { font-family: var(--mono); font-size: clamp(1rem, 2.6vw, 1.5rem); color: var(--accent); margin: 0 0 6px; word-break: break-all; }
+
+/* Seat editor rows */
+.tb-row { display: flex; gap: 6px; }
+.tb-row input { flex: 1; font-size: 1rem; padding: 6px; }
+
+/* Token bank (left of the grimoire on wide screens, a strip above it on narrow ones) */
+.tb-grim-row { display: flex; gap: 10px; align-items: flex-start; justify-content: center; }
+.tb-bank { width: 150px; flex: none; max-height: calc(100dvh - 140px); overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; position: sticky; top: 8px; }
+.tb-bank h3 { margin: 0; font-size: 1rem; }
+.tb-bank p { margin: 0 0 6px; }
+.tb-bank-list { display: flex; flex-direction: column; gap: 4px; }
+.tb-bank-custom { width: 100%; box-sizing: border-box; margin-top: 6px; font-size: 0.85rem; padding: 4px; }
+.tb-rem { display: inline-flex; align-items: center; gap: 4px; background: radial-gradient(circle at 40% 35%, #f3e8c6, #d8c48f); color: var(--ink); border: 2px solid #8a7340; border-radius: 999px; padding: 2px 8px 2px 3px; font-size: 0.72rem; font-weight: 600; line-height: 1.1; user-select: none; -webkit-user-select: none; }
+.tb-rem span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-rem--bank { cursor: grab; touch-action: pan-y; }
+.tb-rem--ghost { position: fixed; z-index: 200; pointer-events: none; transform: translate(-50%, -50%) scale(1.1); box-shadow: 0 6px 18px #000a; }
+.tb-rem--placed { position: absolute; z-index: 4; cursor: grab; touch-action: none; box-shadow: 0 2px 6px #0009; }
+.tb-rem-del { position: absolute; top: -10px; right: -10px; width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; background: var(--danger); color: #fff; border: none; font-size: 0.75rem; }
+@media (max-width: 720px) {
+  .tb-grim-row { flex-direction: column; align-items: stretch; }
+  .tb-bank { width: auto; max-height: none; position: static; }
+  .tb-bank-list { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
+  .tb-rem--bank { flex: none; touch-action: pan-x; }
+}
+
+/* Traveller picker */
+.tb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.tb-chips .tb-chip { cursor: pointer; min-height: 32px; color: var(--ink); }
+.tb-chip--on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 25%, var(--panel-raised)); }
+
+/* Player name card: obviously the name the Storyteller sees, obviously editable */
+.tb-namecard { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 14px auto 6px; padding: 10px 18px; width: min(100%, 360px); background: var(--panel-raised); border: 1px dashed var(--accent); border-radius: var(--radius); color: var(--ink); cursor: pointer; }
+.tb-namecard:hover { border-style: solid; }
+.tb-namecard-label { font-size: 0.8rem; color: var(--muted); }
+.tb-namecard-name { font-size: 1.25rem; }
+.tb-namecard-edit { font-size: 0.85rem; color: var(--accent); text-decoration: underline; }
+
+/* Bag panel (top of the token tray) */
+.tb-bagpanel { border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 8px; }
+.tb-bagpanel h3 { margin: 0 0 4px; font-size: 1rem; }
+.tb-bagitem { display: flex; align-items: center; gap: 4px; font-size: 0.8rem; padding: 2px 2px 2px 0; border-radius: 6px; }
+.tb-bagitem span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-bagitem--evil span { color: var(--danger); }
+.tb-bagitem button { min-height: 0; width: 22px; height: 22px; padding: 0; font-size: 0.7rem; flex: none; }
+@media (max-width: 720px) { .tb-bagitem { flex: none; } }

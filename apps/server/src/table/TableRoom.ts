@@ -11,7 +11,7 @@ import { getServices, type Services } from '../services.js';
 import { tables } from './registry.js';
 
 const IDLE_DISPOSE_MS = 45 * 60_000;
-const MAX_NOTES = 80;
+const MAX_NOTES = 200;
 
 export const TableCreateOptions = z.object({
   code: z.string().regex(/^[A-Z]{4}$/),
@@ -25,21 +25,26 @@ export const TableCreateOptions = z.object({
 });
 
 const Msg = {
-  claim: z.object({ seat: z.number().int().min(1).max(15) }),
+  claim: z.object({ seat: z.number().int().min(1).max(20) }),
   name: z.object({ name: z.string().max(80) }),
   unclaim: z.object({}).passthrough(),
   /** up: true = face up (default), false = face down again. */
   flip: z.object({ up: z.boolean().optional() }).passthrough(),
   st: z.discriminatedUnion('op', [
     z.object({ op: z.literal('redeal'), script: TableCreateOptions.shape.script, playerCount: TableCreateOptions.shape.playerCount, storyId: z.string().max(40), characters: TableCreateOptions.shape.characters }),
-    z.object({ op: z.literal('set_char'), seat: z.number().int().min(1).max(15), character: z.string().max(40) }),
-    z.object({ op: z.literal('plan_random'), seat: z.number().int().min(1).max(15) }),
-    z.object({ op: z.literal('unplan'), seat: z.number().int().min(1).max(15) }),
-    z.object({ op: z.literal('move'), from: z.number().int().min(1).max(15), to: z.number().int().min(1).max(15) }),
-    z.object({ op: z.literal('kick'), seat: z.number().int().min(1).max(15) }),
-    z.object({ op: z.literal('dead'), seat: z.number().int().min(1).max(15), dead: z.boolean() }),
-    z.object({ op: z.literal('poison'), seat: z.number().int().min(1).max(15), poisoned: z.boolean() }),
-    z.object({ op: z.literal('note_add'), x: z.number().min(0).max(1), y: z.number().min(0).max(1), text: z.string().max(500) }),
+    z.object({ op: z.literal('set_char'), seat: z.number().int().min(1).max(20), character: z.string().max(40) }),
+    z.object({ op: z.literal('plan_random'), seat: z.number().int().min(1).max(20) }),
+    z.object({ op: z.literal('unplan'), seat: z.number().int().min(1).max(20) }),
+    z.object({ op: z.literal('add_player'), seat: z.number().int().min(1).max(20), name: z.string().max(80) }),
+    z.object({ op: z.literal('place'), seat: z.number().int().min(1).max(20), id: z.string().max(120) }),
+    z.object({ op: z.literal('bag_add'), character: z.string().max(40) }),
+    z.object({ op: z.literal('bag_remove'), character: z.string().max(40) }),
+    z.object({ op: z.literal('add_traveller'), character: z.string().max(40), name: z.string().max(80).optional() }),
+    z.object({ op: z.literal('move'), from: z.number().int().min(1).max(20), to: z.number().int().min(1).max(20) }),
+    z.object({ op: z.literal('kick'), seat: z.number().int().min(1).max(20) }),
+    z.object({ op: z.literal('dead'), seat: z.number().int().min(1).max(20), dead: z.boolean() }),
+    z.object({ op: z.literal('poison'), seat: z.number().int().min(1).max(20), poisoned: z.boolean() }),
+    z.object({ op: z.literal('note_add'), x: z.number().min(0).max(1), y: z.number().min(0).max(1), text: z.string().max(500), kind: z.enum(['note', 'token']).optional(), character: z.string().max(40).optional() }),
     z.object({ op: z.literal('note_set'), id: z.string().max(20), x: z.number().min(0).max(1).optional(), y: z.number().min(0).max(1).optional(), text: z.string().max(500).optional() }),
     z.object({ op: z.literal('note_del'), id: z.string().max(20) }),
   ]),
@@ -51,6 +56,10 @@ interface Auth {
 }
 
 interface Member {
+  /** Opaque per-table id (what the Storyteller's view carries; never the account id). */
+  id: string;
+  /** Added by the Storyteller for someone without a phone (no account, never connects). */
+  local?: boolean;
   accountId: string;
   name: string;
   /** Real name typed in on joining (null = not given yet). */
@@ -76,6 +85,8 @@ export class TableRoom extends Room {
   private stAccountId = '';
   private stName = '';
   private members = new Map<string, Member>();
+  /** Traveller seats added after the deal (seats playerCount+1 .. playerCount+travellers). */
+  private travellers = 0;
   private dead = new Set<number>();
   private poisoned = new Set<number>();
   /** Characters the Storyteller set for EMPTY seats: whoever sits there gets it. */
@@ -123,7 +134,7 @@ export class TableRoom extends Room {
     client.userData = { accountId: auth.accountId };
     let m = this.members.get(auth.accountId);
     if (!m) {
-      m = { accountId: auth.accountId, name: auth.name, realName: null, client: null, seat: null, coin: null, flipped: false, seen: false, flippedAt: null };
+      m = { id: randomBytes(6).toString('base64url'), accountId: auth.accountId, name: auth.name, realName: null, client: null, seat: null, coin: null, flipped: false, seen: false, flippedAt: null };
       this.members.set(auth.accountId, m);
     }
     const old = m.client;
@@ -183,7 +194,8 @@ export class TableRoom extends Room {
   /** A random coin not yet dealt to anyone (null = bag empty); `want` = the coin with that character if it is free. */
   private drawCoin(want?: CharacterId): number | null {
     const taken = this.takenCoins();
-    const free = this.deal.coins.map((_, i) => i).filter((i) => !taken.has(i));
+    // Traveller coins only go to the seat they were added for.
+    const free = this.deal.coins.map((_, i) => i).filter((i) => !taken.has(i) && (CHARACTER_INFO[this.deal.coins[i]!].type !== 'traveller' || this.deal.coins[i] === want));
     if (!free.length) return null;
     if (want) {
       const exact = free.find((i) => this.deal.coins[i] === want);
@@ -205,6 +217,23 @@ export class TableRoom extends Room {
     if (j >= 0) [this.deal.coins[i], this.deal.coins[j]] = [this.deal.coins[j]!, this.deal.coins[i]!];
     else this.deal.coins[i] = c;
     this.refreshShown();
+  }
+
+  private seatTotal() {
+    return this.playerCount + this.travellers;
+  }
+
+  /** Dead / poisoned markers follow a player who moves to an empty seat. */
+  private moveMarks(from: number, to: number) {
+    for (const set of [this.dead, this.poisoned]) {
+      const had = set.delete(from);
+      set.delete(to);
+      if (had) set.add(to);
+    }
+  }
+
+  private cleanName(raw: string): string {
+    return raw.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
   }
 
   private refreshShown() {
@@ -231,6 +260,7 @@ export class TableRoom extends Room {
     }
     this.script = script;
     this.playerCount = playerCount;
+    this.travellers = 0;
     this.dead.clear();
     this.poisoned.clear();
     this.planned.clear();
@@ -241,6 +271,7 @@ export class TableRoom extends Room {
       m.seen = false;
       m.flippedAt = null;
       if (m.seat !== null && m.seat > playerCount) m.seat = null;
+      if (m.local && m.seat === null) this.members.delete(m.accountId);
     }
     for (const m of [...this.members.values()].sort((a, b) => (a.seat ?? 99) - (b.seat ?? 99))) if (m.seat !== null) m.coin = this.drawCoin();
   }
@@ -256,12 +287,12 @@ export class TableRoom extends Room {
     } else if (type === 'table:claim') {
       if (this.isSt(client)) throw new Error('The Storyteller does not take a seat');
       const { seat } = Msg.claim.parse(raw);
-      if (seat > this.playerCount) throw new Error('No such seat');
+      if (seat > this.seatTotal()) throw new Error('No such seat');
       const m = this.me(client);
       if (!m.realName) throw new Error('Type your name first');
       const holder = this.seatHolder(seat);
       if (holder && holder !== m) throw new Error(`Seat ${seat} is taken`);
-      if (m.seen && m.seat !== null) throw new Error('You already looked at your coin: ask the Storyteller to move you');
+      if (m.seat !== null && m.seat !== seat) this.moveMarks(m.seat, seat);
       m.seat = seat;
       if (m.coin === null) m.coin = this.drawCoin(this.planned.get(seat));
       this.planned.delete(seat);
@@ -295,8 +326,8 @@ export class TableRoom extends Room {
         this.note(`Storyteller re-dealt: ${this.story.name}, ${cmd.playerCount} players`);
       } else if (cmd.op === 'set_char') {
         const c = cmd.character as CharacterId;
-        if (!(c in CHARACTER_INFO) || !charactersOfScript(this.script).includes(c)) throw new Error('Not a character on this script');
-        if (cmd.seat > this.playerCount) throw new Error('No such seat');
+        if (!(c in CHARACTER_INFO) || (!charactersOfScript(this.script).includes(c) && CHARACTER_INFO[c].type !== 'traveller')) throw new Error('Not a character on this script');
+        if (cmd.seat > this.seatTotal()) throw new Error('No such seat');
         const h = this.seatHolder(cmd.seat);
         if (h && h.coin !== null) {
           this.setCoin(h.coin, c);
@@ -322,7 +353,7 @@ export class TableRoom extends Room {
           this.note(`Storyteller set empty seat ${cmd.seat} to ${c}`);
         }
       } else if (cmd.op === 'plan_random' || cmd.op === 'unplan') {
-        if (cmd.seat > this.playerCount) throw new Error('No such seat');
+        if (cmd.seat > this.seatTotal()) throw new Error('No such seat');
         if (this.seatHolder(cmd.seat)) throw new Error('That seat already has a player');
         this.planned.delete(cmd.seat);
         if (cmd.op === 'plan_random') {
@@ -335,8 +366,44 @@ export class TableRoom extends Room {
           this.planned.set(cmd.seat, c);
           this.note(`Storyteller drew ${c} from the bag for empty seat ${cmd.seat}`);
         }
+      } else if (cmd.op === 'bag_add') {
+        const c = cmd.character as CharacterId;
+        if (!(c in CHARACTER_INFO) || !charactersOfScript(this.script).includes(c)) throw new Error('Not a character on this script');
+        if (this.deal.coins.length >= 40) throw new Error('The bag is full');
+        this.deal.coins.push(c);
+        this.refreshShown();
+        this.note(`Storyteller added ${c} to the bag`);
+      } else if (cmd.op === 'bag_remove') {
+        const taken = this.takenCoins();
+        const reserved = new Set(this.planned.values());
+        const i = this.deal.coins.findIndex((x, k) => x === cmd.character && !taken.has(k) && !reserved.has(x));
+        if (i < 0) throw new Error('That character is not in the bag (or is set for a seat)');
+        // Coin indexes are what members hold: remove by swapping with the last coin and re-pointing its holder.
+        const last = this.deal.coins.length - 1;
+        if (i !== last) {
+          this.deal.coins[i] = this.deal.coins[last]!;
+          for (const m of this.members.values()) if (m.coin === last) m.coin = i;
+        }
+        this.deal.coins.pop();
+        this.refreshShown();
+        this.note(`Storyteller removed ${cmd.character} from the bag`);
+      } else if (cmd.op === 'add_traveller') {
+        const c = cmd.character as CharacterId;
+        if (!(c in CHARACTER_INFO) || CHARACTER_INFO[c].type !== 'traveller') throw new Error('Pick a Traveller');
+        if (this.travellers >= 5) throw new Error('At most 5 Travellers');
+        this.travellers += 1;
+        const seat = this.seatTotal();
+        this.deal.coins.push(c);
+        this.refreshShown();
+        const coin = this.deal.coins.length - 1;
+        const name = cmd.name ? this.cleanName(cmd.name) : '';
+        if (name) {
+          const id = `local:${randomBytes(6).toString('base64url')}`;
+          this.members.set(id, { id, local: true, accountId: id, name, realName: name, client: null, seat, coin, flipped: false, seen: false, flippedAt: null });
+        } else this.planned.set(seat, c); // whoever claims this seat gets the Traveller
+        this.note(`Storyteller added a Traveller (${c}) in seat ${seat}${name ? ` for ${name}` : ''}`);
       } else if (cmd.op === 'move') {
-        if (cmd.from > this.playerCount || cmd.to > this.playerCount || cmd.from === cmd.to) throw new Error('No such seat');
+        if (cmd.from > this.seatTotal() || cmd.to > this.seatTotal() || cmd.from === cmd.to) throw new Error('No such seat');
         const a = this.seatHolder(cmd.from);
         const b = this.seatHolder(cmd.to);
         if (a) a.seat = cmd.to;
@@ -356,9 +423,48 @@ export class TableRoom extends Room {
           if (fb) set.add(cmd.from);
         }
         this.note(`Storyteller swapped seats ${cmd.from} and ${cmd.to}`);
+      } else if (cmd.op === 'add_player') {
+        if (cmd.seat > this.seatTotal()) throw new Error('No such seat');
+        if (this.seatHolder(cmd.seat)) throw new Error(`Seat ${cmd.seat} is taken`);
+        const name = this.cleanName(cmd.name);
+        if (!name) throw new Error('Type a name');
+        const id = `local:${randomBytes(6).toString('base64url')}`;
+        const coin = this.drawCoin(this.planned.get(cmd.seat));
+        if (coin === null) throw new Error('No coins left');
+        this.planned.delete(cmd.seat);
+        this.members.set(id, { id, local: true, accountId: id, name, realName: name, client: null, seat: cmd.seat, coin, flipped: false, seen: false, flippedAt: null });
+        this.note(`Storyteller added ${name} in seat ${cmd.seat}`);
+      } else if (cmd.op === 'place') {
+        if (cmd.seat > this.seatTotal()) throw new Error('No such seat');
+        const m = [...this.members.values()].find((x) => x.id === cmd.id);
+        if (!m || m.accountId === this.stAccountId) throw new Error('No such player');
+        const h = this.seatHolder(cmd.seat);
+        if (h === m) return;
+        if (h && m.seat === null) throw new Error(`Seat ${cmd.seat} is taken: clear it first`);
+        const from = m.seat;
+        if (h && from !== null) {
+          h.seat = from; // swap
+          for (const set of [this.dead, this.poisoned]) {
+            const fa = set.has(from);
+            const fb = set.has(cmd.seat);
+            set.delete(from);
+            set.delete(cmd.seat);
+            if (fa) set.add(cmd.seat);
+            if (fb) set.add(from);
+          }
+        } else if (from !== null) this.moveMarks(from, cmd.seat);
+        m.seat = cmd.seat;
+        if (m.coin === null) m.coin = this.drawCoin(this.planned.get(cmd.seat));
+        this.planned.delete(cmd.seat);
+        this.note(`Storyteller seated ${m.name} in seat ${cmd.seat}`);
       } else if (cmd.op === 'kick') {
         const h = this.seatHolder(cmd.seat);
-        if (h) {
+        if (h?.local) {
+          this.members.delete(h.accountId);
+          this.dead.delete(cmd.seat);
+          this.poisoned.delete(cmd.seat);
+          this.note(`Storyteller removed ${h.name} (seat ${cmd.seat})`);
+        } else if (h) {
           h.seat = null;
           h.coin = null;
           h.flipped = false;
@@ -376,7 +482,8 @@ export class TableRoom extends Room {
         else this.poisoned.delete(cmd.seat);
       } else if (cmd.op === 'note_add') {
         if (this.notes.length >= MAX_NOTES) throw new Error('Too many notes');
-        this.notes.push({ id: randomBytes(6).toString('base64url'), x: cmd.x, y: cmd.y, text: cmd.text });
+        const character = cmd.character && cmd.character in CHARACTER_INFO ? (cmd.character as CharacterId) : undefined;
+        this.notes.push({ id: randomBytes(6).toString('base64url'), x: cmd.x, y: cmd.y, text: cmd.kind === 'token' ? cmd.text.slice(0, 60) : cmd.text, ...(cmd.kind === 'token' ? { kind: 'token' as const } : {}), ...(character ? { character } : {}) });
       } else if (cmd.op === 'note_set') {
         const n = this.notes.find((x) => x.id === cmd.id);
         if (n) {
@@ -408,7 +515,7 @@ export class TableRoom extends Room {
   }
 
   private seatsList(): number[] {
-    return Array.from({ length: this.playerCount }, (_, i) => i + 1);
+    return Array.from({ length: this.seatTotal() }, (_, i) => i + 1);
   }
 
   private playerView(me: Member): TablePlayerView {
@@ -449,8 +556,9 @@ export class TableRoom extends Room {
           planned: planned !== null,
           seat,
           name: h?.name ?? null,
-          accountId: h?.accountId ?? null,
+          id: h?.id ?? null,
           connected: !!h?.client,
+          local: !!h?.local,
           character: coin !== null ? this.deal.coins[coin]! : planned,
           shown: coin !== null ? this.deal.shown[coin]! : planned ? this.deal.shown[this.deal.coins.indexOf(planned)] ?? planned : null,
           flipped: !!h?.flipped,
@@ -465,7 +573,7 @@ export class TableRoom extends Room {
       undealt: this.deal.coins.filter((_, i) => !taken.has(i)),
       bluffs: [...this.deal.bluffs],
       believes: this.deal.believes,
-      watchers: [...this.members.values()].filter((m) => m.seat === null && m.accountId !== this.stAccountId && m.client).map((m) => m.name),
+      watchers: [...this.members.values()].filter((m) => m.seat === null && m.accountId !== this.stAccountId && m.client).map((m) => ({ id: m.id, name: m.name })),
       notes: this.notes.map((n) => ({ ...n })),
       log: this.log.slice(-60),
     };

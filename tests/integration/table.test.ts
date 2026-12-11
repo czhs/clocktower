@@ -123,6 +123,35 @@ describe('table mode: the Storyteller sets the table', () => {
     expect((views.get('st') as TableStView).undealt).toContain(drawn);
     rs.send('table:st', { op: 'unplan', seat: 4 });
     await eventually(() => !(views.get('st') as TableStView).seats[3]!.planned);
+    // a player without a phone, added by the Storyteller in seat 1, then a reminder token
+    rs.send('table:st', { op: 'add_player', seat: 1, name: 'Grandpa' });
+    await eventually(() => (views.get('st') as TableStView).seats[0]!.local && (views.get('st') as TableStView).seats[0]!.character !== null);
+    expect(JSON.stringify(views.get('st'))).not.toContain(a!.name); // no account ids / bot names in the ST view
+    rs.send('table:st', { op: 'note_add', kind: 'token', text: 'Poisoned', character: 'poisoner', x: 0.2, y: 0.2 });
+    await eventually(() => (views.get('st') as TableStView).notes.some((n) => n.kind === 'token' && n.character === 'poisoner'));
+    // the bag: add a character mid-game, then take it out again
+    const undealt0 = (views.get('st') as TableStView).undealt.length;
+    rs.send('table:st', { op: 'bag_add', character: 'soldier' });
+    await eventually(() => (views.get('st') as TableStView).undealt.length === undealt0 + 1);
+    rs.send('table:st', { op: 'bag_remove', character: 'soldier' });
+    await eventually(() => (views.get('st') as TableStView).undealt.length === undealt0);
+    // a Traveller added mid-game gets a new seat
+    const before = (views.get('st') as TableStView).seats.length;
+    rs.send('table:st', { op: 'add_traveller', character: 'beggar', name: 'Visitor' });
+    await eventually(() => (views.get('st') as TableStView).seats.length === before + 1);
+    expect((views.get('st') as TableStView).seats[before]!.character).toBe('beggar');
+    // players can move after looking (their coin goes with them)
+    ra.send('table:claim', { seat: 2 });
+    await eventually(() => (views.get('a') as TablePlayerView).seat === 2);
+    expect((views.get('a') as TablePlayerView).seen).toBe(true);
+    ra.send('table:claim', { seat: 3 });
+    await eventually(() => (views.get('a') as TablePlayerView).seat === 3);
+    // the Storyteller seats someone into an empty seat
+    const aid = (views.get('st') as TableStView).seats[2]!.id!;
+    rs.send('table:st', { op: 'place', seat: 4, id: aid });
+    await eventually(() => (views.get('a') as TablePlayerView).seat === 4);
+    rs.send('table:st', { op: 'place', seat: 3, id: aid });
+    await eventually(() => (views.get('a') as TablePlayerView).seat === 3);
     // move seat 3 -> 5
     rs.send('table:st', { op: 'move', from: 3, to: 5 });
     await eventually(() => (views.get('a') as TablePlayerView).seat === 5);

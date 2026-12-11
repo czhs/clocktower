@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Client, type Room } from 'colyseus.js';
 import { CHARACTER_INFO, SCRIPT_INFO, charactersOfScript, type AccountView, type CharacterId, type TablePlayerView, type TableScript, type TableStView, type TableView } from '@ct/protocol';
-import { TABLE_STORIES, tableBagProblems, tableNightSheet, tableStoryBag, tableStoriesFor, type TableScriptId } from '@ct/rules';
+import { ROLES, TABLE_STORIES, tableBagProblems, tableNightSheet, tableStoryBag, tableStoriesFor, type TableScriptId } from '@ct/rules';
 import { RoleIcon } from '../common/RoleIcon';
 import { navigate } from '../common/route';
 import { wsEndpoint } from '../../net/room';
@@ -365,7 +365,7 @@ function PlayerScreen({ v, send }: { v: TablePlayerView; send: Send }) {
               : 'Tap your coin to flip it. Keep your screen private!'
             : 'This is your character. Tap the coin to turn it face down again.'}
       </p>
-      <Circle n={v.playerCount}>
+      <Circle n={v.seats.length}>
         {(seat) => {
           const s = v.seats[seat - 1]!;
           if (s.mine)
@@ -389,9 +389,9 @@ function PlayerScreen({ v, send }: { v: TablePlayerView; send: Send }) {
               </div>
             );
           return (
-            <button class="tb-coin tb-coin--free" disabled={v.seen} onClick={() => send('table:claim', { seat })}>
+            <button class="tb-coin tb-coin--free" onClick={() => send('table:claim', { seat })}>
               <b>{seat}</b>
-              {!v.seen && <small>{v.seat === null ? 'claim' : 'move here'}</small>}
+              {<small>{v.seat === null ? 'claim' : 'move here'}</small>}
             </button>
           );
         }}
@@ -408,12 +408,11 @@ function PlayerScreen({ v, send }: { v: TablePlayerView; send: Send }) {
           </div>
         </div>
       )}
-      <p class="tb-small tb-center-text">
-        Playing as <b>{v.name}</b>{' '}
-        <button class="ct-link" onClick={() => setRename(true)}>
-          change
-        </button>
-      </p>
+      <button type="button" class="tb-namecard" onClick={() => setRename(true)}>
+        <span class="tb-namecard-label">Your name, as the Storyteller sees it</span>
+        <b class="tb-namecard-name">{v.name}</b>
+        <span class="tb-namecard-edit">✎ Tap here to edit your name</span>
+      </button>
       {v.seat !== null && !v.flipped && (
         <button class="ct-link tb-small" onClick={() => send('table:unclaim')}>
           Leave seat {v.seat}
@@ -475,6 +474,7 @@ function StScreen({ v, send }: { v: TableStView; send: Send }) {
   const [tab, setTab] = useState<'first' | 'other' | 'table' | 'log'>('first');
   const [sheet, setSheet] = useState(false);
   const [qr, setQr] = useState(false);
+  const [traveller, setTraveller] = useState(false);
   const inPlay = useMemo(() => v.seats.map((s) => s.character).filter((c): c is CharacterId => !!c).concat(v.undealt), [v]);
   const flipped = v.seats.filter((s) => s.seen).length;
   const seated = v.seats.filter((s) => s.name).length;
@@ -487,11 +487,15 @@ function StScreen({ v, send }: { v: TableStView; send: Send }) {
         </button>
         <button onClick={() => setSheet(true)}>Rule sheet</button>
       </TopBar>
+      {traveller && <AddTraveller v={v} send={send} onClose={() => setTraveller(false)} />}
       {qr && <JoinQr v={v} link={link} onClose={() => setQr(false)} />}
       <div class="tb-st-grid">
         <div>
           <p class="tb-hint">
-            {seated}/{v.playerCount} seated · {flipped} flipped · <b>Click empty space to add a note</b>; drag notes by their top bar.
+            {seated}/{v.seats.length} seated · {flipped} flipped · <b>Click empty space to add a note</b>; drag notes by their top bar.{' '}
+            <button type="button" class="ct-link" onClick={() => setTraveller(true)}>
+              + Add a Traveller
+            </button>
           </p>
           <Grimoire v={v} send={send} />
         </div>
@@ -560,7 +564,7 @@ function JoinQr({ v, link, onClose }: { v: TableStView; link: string; onClose: (
             <li>Tap your coin to see your character. Keep it secret! Tap it again to turn it face down.</li>
           </ol>
           <h3>
-            Seats taken: {taken}/{v.playerCount}
+            Seats taken: {taken}/{v.seats.length}
           </h3>
           <ul class="tb-qr-seats">
             {v.seats.map((s) => (
@@ -590,9 +594,11 @@ function Grimoire({ v, send }: { v: TableStView; send: Send }) {
   const ref = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<number | null>(null);
   return (
+    <div class="tb-grim-row">
+    <TokenBank v={v} send={send} area={ref} />
     <div class="tb-grim-wrap">
       <Circle
-        n={v.playerCount}
+        n={v.seats.length}
         innerRef={ref}
         onBackground={(x, y) => {
           // Clicking away from a note you were typing in just finishes it (no new note). The note
@@ -617,9 +623,9 @@ function Grimoire({ v, send }: { v: TableStView; send: Send }) {
               {s.redHerring && <small class="tb-token-believes">red herring</small>}
               <span class="tb-token-name">
                 {s.name ?? 'free seat'}
-                {s.name && !s.connected ? ' (offline)' : ''}
+                {s.local ? ' (no phone)' : s.name && !s.connected ? ' (offline)' : ''}
               </span>
-              {s.name && <span class={`tb-flip ${s.seen ? 'tb-flip--yes' : ''}`}>{s.flipped ? '👁 face up' : s.seen ? '✓ seen' : 'not flipped'}</span>}
+              {s.name && !s.local && <span class={`tb-flip ${s.seen ? 'tb-flip--yes' : ''}`}>{s.flipped ? '👁 face up' : s.seen ? '✓ seen' : 'not flipped'}</span>}
               </button>
               {(s.name || c) && (
                 <span class="tb-toggles">
@@ -635,15 +641,293 @@ function Grimoire({ v, send }: { v: TableStView; send: Send }) {
           );
         }}
       </Circle>
-      {v.notes.map((n) => (
-        <Note key={n.id} note={n} send={send} area={ref} />
-      ))}
+      {v.notes.map((n) => (n.kind === 'token' ? <Reminder key={n.id} note={n} send={send} area={ref} /> : <Note key={n.id} note={n} send={send} area={ref} />))}
       {editing !== null && v.seats[editing - 1] && <SeatEditor v={v} seat={editing} send={send} onClose={() => setEditing(null)} />}
+    </div>
+    </div>
+  );
+}
+
+const GENERIC_REMINDERS = ['Poisoned', 'Drunk', 'Protected', 'Dead', 'Mad', 'No ability', 'Used', 'Safe', 'Executed', 'Nominated', 'Voted'];
+/** Reminders for characters whose rules table lists none (as on the physical tokens; our own wording). */
+const EXTRA_REMINDERS: Partial<Record<CharacterId, string[]>> = {
+  washerwoman: ['Townsfolk', 'Wrong'],
+  librarian: ['Outsider', 'Wrong'],
+  investigator: ['Minion', 'Wrong'],
+  undertaker: ['Executed'],
+  monk: ['Safe'],
+  butler: ['Master'],
+  poisoner: ['Poisoned'],
+  scarlet_woman: ['Is the Demon'],
+  imp: ['Dead'],
+  virgin: ['No ability'],
+  slayer: ['No ability'],
+  ravenkeeper: ['Woken'],
+  zombuul: ['Died today'],
+  shabaloth: ['Dead'],
+  po: ['Dead', '3 attacks'],
+  assassin: ['Dead'],
+  gambler: ['Dead'],
+  gossip: ['Dead'],
+  fang_gu: ['Dead'],
+  no_dashii: ['Dead'],
+  vortox: ['Dead'],
+  vigormortis: ['Dead'],
+  witch: ['Cursed'],
+  cerenovus: ['Mad'],
+};
+
+type BankItem = { label: string; character?: CharacterId };
+
+/** The Storyteller's token tray: reminders for the characters in play and generic ones. Drag onto the grimoire. */
+/** What is still in the bag (not on anyone's coin), and adding / removing characters mid-game. */
+function BagPanel({ v, send }: { v: TableStView; send: Send }) {
+  const chars = charactersOfScript(v.script);
+  const planned = new Set(v.seats.filter((s) => s.planned && s.character).map((s) => s.character));
+  return (
+    <div class="tb-bagpanel">
+      <h3>
+        In the bag <small class="muted">({v.undealt.length})</small>
+      </h3>
+      <div class="tb-bank-list">
+        {v.undealt.length === 0 && <p class="tb-small muted">Empty: every coin is dealt.</p>}
+        {v.undealt.map((c, i) => (
+          <div key={`${c}${i}`} class={`tb-bagitem${CHARACTER_INFO[c].alignment === 'evil' ? ' tb-bagitem--evil' : ''}`} title={CHARACTER_INFO[c].ability}>
+            <RoleIcon id={c} size={22} label={false} />
+            <span>{CHARACTER_INFO[c].name}</span>
+            {!planned.has(c) && (
+              <button type="button" aria-label={`Take ${CHARACTER_INFO[c].name} out of the bag`} onClick={() => send('table:st', { op: 'bag_remove', character: c })}>
+                ✕
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <select
+        class="tb-bank-custom"
+        value=""
+        aria-label="Add a character to the bag"
+        onChange={(e) => {
+          const c = (e.target as HTMLSelectElement).value;
+          if (c) send('table:st', { op: 'bag_add', character: c });
+        }}
+      >
+        <option value="">+ Add to the bag…</option>
+        {TYPES.map((t) => (
+          <optgroup key={t} label={TYPE_LABEL[t]}>
+            {chars
+              .filter((c) => CHARACTER_INFO[c].type === t)
+              .map((c) => (
+                <option key={c} value={c}>
+                  {CHARACTER_INFO[c].name}
+                  {v.bag.includes(c) ? ' (already in play)' : ''}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function TokenBank({ v, send, area }: { v: TableStView; send: Send; area: preact.RefObject<HTMLDivElement> }) {
+  const [drag, setDrag] = useState<{ item: BankItem; x: number; y: number } | null>(null);
+  const [custom, setCustom] = useState('');
+  const items = useMemo(() => {
+    const inPlay = new Set<CharacterId>([...v.bag, ...(v.believes ? [v.believes] : [])]);
+    const out: BankItem[] = [];
+    for (const c of inPlay) {
+      const labels = new Set([...(ROLES[c]?.reminders ?? []), ...(EXTRA_REMINDERS[c] ?? [])]);
+      for (const label of labels) out.push({ label, character: c });
+    }
+    return out;
+  }, [v.bag, v.believes]);
+  const start = (item: BankItem, e: PointerEvent) => {
+    if (e.button !== 0) return;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      moved = true;
+      ev.preventDefault();
+      setDrag({ item, x: ev.clientX, y: ev.clientY });
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      setDrag(null);
+      const el = area.current;
+      if (!moved || !el) return;
+      const r = el.getBoundingClientRect();
+      const x = (ev.clientX - r.left) / r.width;
+      const y = (ev.clientY - r.top) / r.height;
+      if (x < 0 || x > 1 || y < 0 || y > 1) return; // dropped outside the grimoire
+      const half = 30 / r.width;
+      send('table:st', { op: 'note_add', kind: 'token', text: item.label, ...(item.character ? { character: item.character } : {}), x: Math.min(Math.max(0, x - half), 0.97), y: Math.min(Math.max(0, y - half), 0.97) });
+    };
+    const cancel = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      setDrag(null);
+    };
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+  };
+  const chip = (it: BankItem, key: string) => (
+    <div key={key} class="tb-rem tb-rem--bank" onPointerDown={(e) => start(it, e)} title={`Drag "${it.label}" onto the grimoire`}>
+      {it.character && <RoleIcon id={it.character} size={24} label={false} />}
+      <span>{it.label}</span>
+    </div>
+  );
+  return (
+    <aside class="tb-bank" aria-label="Token bank">
+      <BagPanel v={v} send={send} />
+      <h3>Tokens</h3>
+      <p class="tb-small muted">Drag onto the grimoire</p>
+      <div class="tb-bank-list">
+        {items.map((it, i) => chip(it, `c${i}`))}
+        {GENERIC_REMINDERS.map((l) => chip({ label: l }, `g${l}`))}
+        {custom.trim() && chip({ label: custom.trim().slice(0, 30) }, 'custom')}
+      </div>
+      <input class="tb-bank-custom" value={custom} maxLength={30} placeholder="Custom token…" aria-label="Custom token text" onInput={(e) => setCustom((e.target as HTMLInputElement).value)} />
+      {drag && (
+        <div class="tb-rem tb-rem--ghost" style={{ left: `${drag.x}px`, top: `${drag.y}px` }}>
+          {drag.item.character && <RoleIcon id={drag.item.character} size={24} label={false} />}
+          <span>{drag.item.label}</span>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+/** A reminder token on the grimoire: drag to move, tap to show its remove button. */
+function Reminder({ note, send, area }: { note: TableStView['notes'][number]; send: Send; area: preact.RefObject<HTMLDivElement> }) {
+  const [pos, setPos] = useState({ x: note.x, y: note.y });
+  const [armed, setArmed] = useState(false);
+  const dragging = useRef(false);
+  useEffect(() => {
+    if (!dragging.current) setPos({ x: note.x, y: note.y });
+  }, [note.x, note.y]);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), 3000);
+    return () => clearTimeout(t);
+  }, [armed]);
+  const onDown = (e: PointerEvent) => {
+    const el = area.current;
+    if (!el || (e.target as HTMLElement).closest('button')) return;
+    e.preventDefault();
+    const r = el.getBoundingClientRect();
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    const start = pos;
+    let moved = false;
+    let last = pos;
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+      moved = true;
+      dragging.current = true;
+      last = { x: Math.min(0.97, Math.max(0, start.x + (ev.clientX - x0) / r.width)), y: Math.min(0.97, Math.max(0, start.y + (ev.clientY - y0) / r.height)) };
+      setPos(last);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      dragging.current = false;
+      if (moved) send('table:st', { op: 'note_set', id: note.id, x: last.x, y: last.y });
+      else setArmed((a) => !a);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  return (
+    <div class="tb-rem tb-rem--placed" style={{ left: `${pos.x * 100}%`, top: `${pos.y * 100}%` }} onPointerDown={onDown} title={note.text}>
+      {note.character && <RoleIcon id={note.character} size={24} label={false} />}
+      <span>{note.text}</span>
+      {armed && (
+        <button type="button" class="tb-rem-del" aria-label={`Remove ${note.text}`} onClick={() => send('table:st', { op: 'note_del', id: note.id })}>
+          ✕
+        </button>
+      )}
     </div>
   );
 }
 
 /** Storyteller: set a seat's character, move / swap players, mark dead, clear the seat. */
+const TRAVELLERS = (Object.keys(CHARACTER_INFO) as CharacterId[]).filter((c) => CHARACTER_INFO[c].type === 'traveller');
+
+/** Storyteller: add a Traveller in a new seat at any point in the game. */
+function AddTraveller({ v, send, onClose }: { v: TableStView; send: Send; onClose: () => void }) {
+  const [pick, setPick] = useState<CharacterId | null>(null);
+  const [name, setName] = useState('');
+  const n = v.seats.length - v.playerCount;
+  return (
+    <div class="tb-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div class="panel tb-sheet tb-seat-editor" role="dialog" aria-label="Add a Traveller">
+        <header>
+          <h2>Add a Traveller</h2>
+          <button onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </header>
+        <p class="muted tb-small">
+          Adds seat {v.seats.length + 1} with this Traveller. Type a name to seat someone without a phone, or leave it empty: whoever claims that seat gets the Traveller.
+          {n > 0 && ` (${n} Traveller${n === 1 ? '' : 's'} so far, at most 5.)`}
+        </p>
+        <div class="tb-chips">
+          {TRAVELLERS.map((c) => (
+            <button key={c} type="button" class={`tb-chip${pick === c ? ' tb-chip--on' : ''}`} aria-pressed={pick === c} title={CHARACTER_INFO[c].ability} onClick={() => setPick(c)}>
+              <RoleIcon id={c} size={24} label={false} />
+              {CHARACTER_INFO[c].name}
+            </button>
+          ))}
+        </div>
+        {pick && <p class="tb-small">{CHARACTER_INFO[pick].ability}</p>}
+        <label class="tb-field">
+          Player name (optional)
+          <input value={name} maxLength={40} placeholder="Leave empty to let them claim it" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+        </label>
+        <button
+          class="primary tb-big"
+          disabled={!pick || n >= 5}
+          onClick={() => {
+            send('table:st', { op: 'add_traveller', character: pick, ...(name.trim() ? { name: name.trim() } : {}) });
+            onClose();
+          }}
+        >
+          Add Traveller
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function AddPlayer({ seat, send }: { seat: number; send: Send }) {
+  const [name, setName] = useState('');
+  return (
+    <form
+      class="tb-field"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name.trim()) send('table:st', { op: 'add_player', seat, name: name.trim() });
+        setName('');
+      }}
+    >
+      Add a player here (no phone needed)
+      <div class="tb-row">
+        <input value={name} maxLength={40} placeholder="Their name" aria-label="New player's name" onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+        <button type="submit" class="primary" disabled={!name.trim()}>
+          Add
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function SeatEditor({ v, seat, send, onClose }: { v: TableStView; seat: number; send: Send; onClose: () => void }) {
   const s = v.seats[seat - 1]!;
   const chars = charactersOfScript(v.script);
@@ -664,8 +948,45 @@ function SeatEditor({ v, seat, send, onClose }: { v: TableStView; seat: number; 
             ? s.seen
               ? 'Changing the character turns their coin face-down again: they flip to see the new one.'
               : 'Changing the character swaps their face-down coin.'
-            : 'Set a character for this empty seat: whoever sits here gets it.'}
+            : 'Empty seat. Add a player without a phone, seat someone who joined, or set the character whoever sits here gets.'}
         </p>
+        {s.local && <p class="tb-small">Added by you (no phone): show them their character yourself.</p>}
+        {!s.name && <AddPlayer seat={seat} send={send} />}
+        {!s.name && (
+          <label class="tb-field">
+            Seat someone here
+            <select
+              value=""
+              onChange={(e) => {
+                const id = (e.target as HTMLSelectElement).value;
+                if (id) {
+                  send('table:st', { op: 'place', seat, id });
+                  onClose();
+                }
+              }}
+            >
+              <option value="">Choose a player…</option>
+              {v.watchers.length > 0 && (
+                <optgroup label="Joined, no seat yet">
+                  {v.watchers.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Move from another seat">
+                {v.seats
+                  .filter((x) => x.id && x.seat !== seat)
+                  .map((x) => (
+                    <option key={x.id!} value={x.id!}>
+                      {x.seat}. {x.name}
+                    </option>
+                  ))}
+              </optgroup>
+            </select>
+          </label>
+        )}
         <label class="tb-field">
           Character
           <select
@@ -678,6 +999,15 @@ function SeatEditor({ v, seat, send, onClose }: { v: TableStView; seat: number; 
             <option value="" disabled>
               {s.character ? '' : 'Random (from the bag)'}
             </option>
+            {seat > v.playerCount && (
+              <optgroup label="Travellers">
+                {TRAVELLERS.map((c) => (
+                  <option key={c} value={c}>
+                    {CHARACTER_INFO[c].name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
             {TYPES.map((t) => (
               <optgroup key={t} label={TYPE_LABEL[t]}>
                 {chars
@@ -700,6 +1030,7 @@ function SeatEditor({ v, seat, send, onClose }: { v: TableStView; seat: number; 
             {s.planned && <button onClick={() => send('table:st', { op: 'unplan', seat })}>Unassign</button>}
           </div>
         )}
+        {s.name && (
         <label class="tb-field">
           Move to seat (swaps with whoever is there)
           <select
@@ -722,6 +1053,7 @@ function SeatEditor({ v, seat, send, onClose }: { v: TableStView; seat: number; 
               ))}
           </select>
         </label>
+        )}
         {s.name && (
           <div class="tb-seg">
             <button onClick={() => send('table:st', { op: 'dead', seat, dead: !s.dead })}>{s.dead ? 'Mark alive' : 'Mark dead'}</button>
@@ -880,7 +1212,7 @@ function StSetup({ v, send, link }: { v: TableStView; send: Send; link: string }
       </p>
       {v.believes && <p class="tb-small">Drunk / Lunatic believes: {CHARACTER_INFO[v.believes].name}</p>}
       <p class="tb-small">Demon bluffs: {v.bluffs.map((c) => CHARACTER_INFO[c].name).join(', ')}</p>
-      {v.watchers.length > 0 && <p class="tb-small">Watching (no seat): {v.watchers.join(', ')}</p>}
+      {v.watchers.length > 0 && <p class="tb-small">Joined, no seat yet: {v.watchers.map((w) => w.name).join(', ')}</p>}
       <h3>Re-deal</h3>
       <div class="tb-seg">
         {SCRIPTS.map((s) => (

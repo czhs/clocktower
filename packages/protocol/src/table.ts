@@ -39,8 +39,11 @@ export interface TablePlayerView {
 export interface TableSeatSt {
   seat: number;
   name: string | null;
-  accountId: string | null;
+  /** Opaque per-table player id (null = free seat). */
+  id: string | null;
   connected: boolean;
+  /** Added by the Storyteller (no phone): the Storyteller shows them their character. */
+  local: boolean;
   /** The Storyteller set this EMPTY seat's character: whoever sits there gets it. */
   planned: boolean;
   /** The true character dealt to this seat (or planned for it; null = free seat, no coin yet). */
@@ -64,6 +67,10 @@ export interface TableNote {
   x: number;
   y: number;
   text: string;
+  /** 'token' = a reminder token dragged from the token bank (default: a free text note). */
+  kind?: 'note' | 'token';
+  /** The character a reminder token belongs to (its icon). */
+  character?: CharacterId;
 }
 
 export interface TableStView {
@@ -82,7 +89,8 @@ export interface TableStView {
   bluffs: CharacterId[];
   /** What the Drunk / Lunatic believes they are (null = none in play). */
   believes: CharacterId | null;
-  watchers: string[];
+  /** Joined but not seated (id = what the Storyteller sends to seat them). */
+  watchers: { id: string; name: string }[];
   notes: TableNote[];
   log: { at: number; text: string }[];
 }
