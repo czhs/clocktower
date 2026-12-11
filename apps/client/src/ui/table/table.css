@@ -190,3 +190,17 @@ button.tb-token:hover { border-color: var(--accent); }
 .tb-bagitem--evil span { color: var(--danger); }
 .tb-bagitem button { min-height: 0; width: 22px; height: 22px; padding: 0; font-size: 0.7rem; flex: none; }
 @media (max-width: 720px) { .tb-bagitem { flex: none; } }
+
+/* Full-screen "show this character" card */
+.tb-show-btns { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.tb-grim-tip { margin: 8px auto 0; max-width: 560px; }
+.tb-show { position: fixed; inset: 0; z-index: 150; background: radial-gradient(circle at 50% 35%, #2b3a5c, #0d1220 75%); color: #f4ecd8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: calc(16px + var(--safe-top)) 20px calc(16px + var(--safe-bottom)); text-align: center; cursor: pointer; overflow-y: auto; }
+.tb-show--evil { background: radial-gradient(circle at 50% 35%, #5c2026, #170a0d 75%); }
+.tb-show-label { margin: 0; font-size: clamp(1rem, 3vw, 1.4rem); opacity: 0.8; }
+.tb-show-icon { width: min(60vw, 42dvh, 320px); aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f3e8c6, #cdb67c); box-shadow: 0 10px 40px #000a; }
+.tb-show-icon > * { width: 80% !important; height: 80% !important; }
+.tb-show-icon img, .tb-show-icon svg { width: 100%; height: 100%; }
+.tb-show-name { margin: 8px 0 0; font-size: clamp(2.2rem, 9vw, 4.5rem); line-height: 1.05; }
+.tb-show-type { margin: 0; font-size: clamp(1rem, 3.5vw, 1.6rem); opacity: 0.85; }
+.tb-show-ability { margin: 6px 0 0; max-width: 34ch; font-size: clamp(1rem, 3.2vw, 1.4rem); }
+.tb-show-close { margin-top: 14px; font-size: 0.85rem; opacity: 0.6; }

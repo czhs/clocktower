@@ -594,6 +594,7 @@ function Grimoire({ v, send }: { v: TableStView; send: Send }) {
   const ref = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<number | null>(null);
   return (
+    <>
     <div class="tb-grim-row">
     <TokenBank v={v} send={send} area={ref} />
     <div class="tb-grim-wrap">
@@ -645,8 +646,36 @@ function Grimoire({ v, send }: { v: TableStView; send: Send }) {
       {editing !== null && v.seats[editing - 1] && <SeatEditor v={v} seat={editing} send={send} onClose={() => setEditing(null)} />}
     </div>
     </div>
+    <p class="tb-small muted tb-center-text tb-grim-tip">
+      Tip: tap a seat, then <b>Show full screen</b> to fill the screen with that character, so you can turn your device round and show a player their role.
+    </p>
+    </>
   );
 }
+
+/** Full-screen character card, for the Storyteller to turn round and show a player. */
+function ShowCharacter({ c, onClose }: { c: CharacterId; onClose: () => void }) {
+  const info = CHARACTER_INFO[c];
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div class={`tb-show tb-show--${info.alignment}`} role="dialog" aria-label={`Showing ${info.name}`} onClick={onClose}>
+      <p class="tb-show-label">You are</p>
+      <div class="tb-show-icon">
+        <RoleIcon id={c} size={240} label={false} />
+      </div>
+      <h1 class="tb-show-name">{info.name}</h1>
+      <p class="tb-show-type">{TYPE_NAME[info.type] ?? info.type}</p>
+      <p class="tb-show-ability">{info.ability}</p>
+      <p class="tb-show-close">Tap anywhere to close</p>
+    </div>
+  );
+}
+
+const TYPE_NAME: Record<string, string> = { townsfolk: 'Townsfolk', outsider: 'Outsider', minion: 'Minion', demon: 'Demon', traveller: 'Traveller', fabled: 'Fabled' };
 
 const GENERIC_REMINDERS = ['Poisoned', 'Drunk', 'Protected', 'Dead', 'Mad', 'No ability', 'Used', 'Safe', 'Executed', 'Nominated', 'Voted'];
 /** Reminders for characters whose rules table lists none (as on the physical tokens; our own wording). */
@@ -930,6 +959,9 @@ function AddPlayer({ seat, send }: { seat: number; send: Send }) {
 
 function SeatEditor({ v, seat, send, onClose }: { v: TableStView; seat: number; send: Send; onClose: () => void }) {
   const s = v.seats[seat - 1]!;
+  const [show, setShow] = useState<CharacterId | null>(null);
+  if (show) return <ShowCharacter c={show} onClose={() => setShow(null)} />;
+  const believed = s.shown ?? s.character;
   const chars = charactersOfScript(v.script);
   return (
     <div class="tb-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -943,6 +975,21 @@ function SeatEditor({ v, seat, send, onClose }: { v: TableStView; seat: number; 
             ✕
           </button>
         </header>
+        {believed && (
+          <div class="tb-show-btns">
+            <button type="button" class="primary tb-big" onClick={() => setShow(believed)}>
+              ⛶ Show full screen: {CHARACTER_INFO[believed].name}
+            </button>
+            {s.character && believed !== s.character && (
+              <>
+                <p class="tb-small muted">That is what they think they are. Their real character:</p>
+                <button type="button" onClick={() => setShow(s.character!)}>
+                  Show {CHARACTER_INFO[s.character].name} instead
+                </button>
+              </>
+            )}
+          </div>
+        )}
         <p class="muted tb-small">
           {s.name
             ? s.seen
