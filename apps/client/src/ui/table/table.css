@@ -172,11 +172,11 @@ button.tb-token:hover { border-color: var(--accent); }
 
 /* Traveller picker */
 .tb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-.tb-chips .tb-chip { cursor: pointer; min-height: 32px; color: var(--ink); }
+.tb-chips .tb-chip { cursor: pointer; min-height: 32px; color: #eee6d4; }
 .tb-chip--on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 25%, var(--panel-raised)); }
 
 /* Player name card: obviously the name the Storyteller sees, obviously editable */
-.tb-namecard { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 14px auto 6px; padding: 10px 18px; width: min(100%, 360px); background: var(--panel-raised); border: 1px dashed var(--accent); border-radius: var(--radius); color: var(--ink); cursor: pointer; }
+.tb-namecard { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 14px auto 6px; padding: 10px 18px; width: min(100%, 360px); background: var(--panel-raised); border: 1px dashed var(--accent); border-radius: var(--radius); color: #eee6d4; cursor: pointer; }
 .tb-namecard:hover { border-style: solid; }
 .tb-namecard-label { font-size: 0.8rem; color: var(--muted); }
 .tb-namecard-name { font-size: 1.25rem; }
