@@ -6,6 +6,7 @@ import { localPlayer } from '../../net/localPlayer';
 import type { RoomConnection } from '../../net/room';
 import { ReportDialog } from '../lobby/moderation'; // (v2.3 OPS-6)
 import { shortcutAllowed, storedPttCode } from '../hud/logic';
+import { attachTalk, talkStore, toggleWhisper, type TalkView } from '../../talk'; // (talk modes)
 import {
   annKey,
   atBottom,
@@ -160,6 +161,9 @@ export function ChatPanel({ conn }: { conn: RoomConnection; account: AccountView
   const lastSaid = useRef<{ text: string; at: number } | null>(null);
   const youRef = useRef(me.youPid);
   youRef.current = me.youPid;
+  // (talk modes) normal / whispering: this panel owns the T key and the indicator chip
+  const talk = useStore(talkStore);
+  useEffect(() => attachTalk(conn), [conn]);
 
   // ---- who reads me right now
   const where = useWhere(conn, me.youPid, me.pids);
@@ -173,9 +177,21 @@ export function ChatPanel({ conn }: { conn: RoomConnection; account: AccountView
     },
     [me.owners],
   );
+  const whisperNear = talk.whisper && talk.active && !talk.pending ? talk.near.length : null;
   const scope = useMemo(
-    () => chatScope({ role: me.role, phase, location: where.loc, seat: me.seat, here: where.here, buildingName, houseIndexOf, ownerOf }),
-    [me.role, phase, where.loc, where.here, me.seat, ownerOf],
+    () =>
+      chatScope({
+        role: me.role,
+        phase,
+        location: where.loc,
+        seat: me.seat,
+        here: where.here,
+        buildingName,
+        houseIndexOf,
+        ownerOf,
+        whisper: { on: talk.whisper, near: whisperNear },
+      }),
+    [me.role, phase, where.loc, where.here, me.seat, ownerOf, talk.whisper, whisperNear],
   );
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
@@ -327,14 +343,21 @@ export function ChatPanel({ conn }: { conn: RoomConnection; account: AccountView
   };
   const discard = (cid: string) => setOutbox((o) => o.filter((x) => x.cid !== cid));
 
-  // ---- keyboard: Enter / T opens the chat and focuses the input (never while typing or under a modal)
+  // ---- keyboard: Enter opens the chat and focuses the input; T switches whispering (talk modes).
+  // Never while typing or under a modal, and never when the key is the push-to-talk key.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const isEnter = e.key === 'Enter';
-      if (!isEnter && e.code !== 'KeyT') return;
+      const isT = e.code === 'KeyT';
+      if (!isEnter && !isT) return;
       const active = document.activeElement as HTMLElement | null;
       const modalOpen = !!document.querySelector('[aria-modal="true"]');
       if (!shortcutAllowed(e, active, { modalOpen, pttCode: storedPttCode() })) return;
+      if (isT) {
+        e.preventDefault();
+        toggleWhisper(conn);
+        return;
+      }
       if (active && (active.tagName === 'BUTTON' || active.tagName === 'A' || active.getAttribute('role') === 'button')) {
         if (isEnter) return; // Enter activates the focused button
       }
@@ -350,7 +373,7 @@ export function ChatPanel({ conn }: { conn: RoomConnection; account: AccountView
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [open, conn]);
   useEffect(() => {
     if (open && focusOnOpen.current) {
       focusOnOpen.current = false;
@@ -400,20 +423,17 @@ export function ChatPanel({ conn }: { conn: RoomConnection; account: AccountView
             <span class="ct-chat-from">{peek.from}</span> <span class="ct-chat-text">{peek.text}</span>
           </button>
         )}
-        <button
-          ref={rootRef as unknown as preact.Ref<HTMLButtonElement>}
-          class="ct-chat-toggle"
-          onClick={() => openChat()}
-          aria-label={unread > 0 ? `Open chat (${unread} unread)` : 'Open chat'}
-          title="Chat (Enter or T)"
-        >
-          Chat
-          {unread > 0 && (
-            <span class="ct-chat-unread" aria-hidden="true">
-              {unread > 99 ? '99+' : unread}
-            </span>
-          )}
-        </button>
+        <div class="ct-chat-dock" ref={rootRef as unknown as preact.Ref<HTMLDivElement>}>
+          <button class="ct-chat-toggle" onClick={() => openChat()} aria-label={unread > 0 ? `Open chat (${unread} unread)` : 'Open chat'} title="Chat (Enter)">
+            Chat
+            {unread > 0 && (
+              <span class="ct-chat-unread" aria-hidden="true">
+                {unread > 99 ? '99+' : unread}
+              </span>
+            )}
+          </button>
+          <WhisperChip talk={talk} onToggle={() => toggleWhisper(conn)} />
+        </div>
       </>
     );
 
@@ -446,6 +466,7 @@ export function ChatPanel({ conn }: { conn: RoomConnection; account: AccountView
             )}
           </button>
         </div>
+        <WhisperChip talk={talk} onToggle={() => toggleWhisper(conn)} />
         <button class="ct-chat-min" onClick={() => ((userOpened.current = false), setOpen(false))} aria-label="Minimise chat" title="Minimise chat (Esc)">
           –
         </button>
@@ -484,7 +505,7 @@ function ScopeBar({ scope }: { scope: ChatScope }) {
   return (
     <div class={`ct-chat-scope-bar ct-scope-${scope.kind}`} aria-live="polite" title="Who reads your messages right now">
       <span class="ct-scope-icon" aria-hidden="true">
-        {scope.kind === 'square' ? '☼' : scope.kind === 'nobody' ? '∅' : scope.kind === 'unknown' ? '◌' : '⌂'}
+        {scope.kind === 'square' ? '☼' : scope.kind === 'whisper' ? '🤫' : scope.kind === 'nobody' ? '∅' : scope.kind === 'unknown' ? '◌' : '⌂'}
       </span>
       <span class="ct-scope-title">{scope.title}</span>
       <span class="ct-scope-detail">{scope.detail}</span>
@@ -606,7 +627,7 @@ function ChatLine({
 }) {
   const elsewhere = tag && tag.key !== scopeKey ? tag.tag : null;
   return (
-    <div class={`ct-chat-msg ct-chat-${m.scope}${mine ? ' ct-chat-mine' : ''}${elsewhere ? ' ct-chat-elsewhere' : ''}`} title={clockTime(m.at)}>
+    <div class={`ct-chat-msg ct-chat-${m.scope}${mine ? ' ct-chat-mine' : ''}${elsewhere ? ' ct-chat-elsewhere' : ''}${m.whisper ? ' ct-chat-whisper' : ''}`} title={clockTime(m.at)}>
       <span class="ct-chat-meta">
         <time class="ct-chat-time" dateTime={new Date(m.at).toISOString()}>
           {clockTime(m.at)}
@@ -614,6 +635,7 @@ function ChatLine({
         {elsewhere && <span class="ct-chat-where">({elsewhere})</span>}
         {m.scope !== 'lobby' && m.scope !== 'zone' && <span class="ct-chat-scope">{SCOPE_LABEL[m.scope]}</span>}
         <span class="ct-chat-from">{mine ? 'You' : m.fromName}</span>
+        {m.whisper && <span class="ct-chat-whispered">(whispered)</span>}
       </span>
       <span class="ct-chat-text">{m.text}</span>
       {m.fromPid && !mine && (
@@ -622,6 +644,23 @@ function ChatLine({
         </button>
       )}
     </div>
+  );
+}
+
+/** (talk modes) The talk-mode indicator: Normal / Whispering, click or T to switch. */
+function WhisperChip({ talk, onToggle }: { talk: TalkView; onToggle: () => void }) {
+  const on = talk.whisper;
+  const title = on
+    ? 'Whispering: outdoors only the people right next to you hear and read you; everyone else sees you whisper. Press T to talk normally.'
+    : 'Talking normally. Press T to whisper.';
+  return (
+    <button class={`ct-talk-chip${on ? ' on' : ''}${talk.pending ? ' pending' : ''}`} onClick={onToggle} aria-pressed={on} aria-label={on ? 'Whispering (press T to talk normally)' : 'Talking normally (press T to whisper)'} title={title}>
+      <span class="ct-talk-glyph" aria-hidden="true">
+        {on ? '🤫' : '☼'}
+      </span>
+      <span class="ct-talk-label">{on ? 'Whispering' : 'Normal'}</span>
+      <kbd aria-hidden="true">T</kbd>
+    </button>
   );
 }
 

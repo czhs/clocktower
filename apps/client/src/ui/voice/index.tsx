@@ -12,12 +12,14 @@ import { isPttMouseButton, mouseCode } from '../../voice/ptt';
 import { announceBar, shouldClearAnnounce } from '../../voice/announce';
 import { DeviceSettings } from './DeviceSettings';
 import { registerVoiceClient } from '../../voice/active';
+import { talkStore } from '../../talk';
 import { openSettings } from '../common/Settings';
 import './voice.css';
 
 
-function zoneLabel(s: VoiceClientState, night: boolean): { title: string; hint: string } {
+function zoneLabel(s: VoiceClientState, night: boolean, whisper = false): { title: string; hint: string } {
   if (!s.zone) return { title: 'No voice area', hint: 'Walk into town to talk.' };
+  if (whisper && (s.zone === 'square' || s.zone === 'street')) return { title: 'Whispering', hint: 'Whispering — only people right next to you hear you; others see you talk.' };
   if (s.zone === 'square') return { title: 'Town square', hint: 'Square — everyone here hears you.' };
   if (s.zone === 'street') return { title: 'Streets', hint: 'Street — only people near you hear you.' };
   if (s.zone.startsWith('bld:house-') && night) return { title: 'Your home', hint: 'Home at night — private. Only the Storyteller can visit.' };
@@ -26,10 +28,10 @@ function zoneLabel(s: VoiceClientState, night: boolean): { title: string; hint: 
 }
 
 /** One short line: who hears me right now. */
-function heardByLine(s: VoiceClientState, names: Map<string, string>): string {
+function heardByLine(s: VoiceClientState, names: Map<string, string>, whisper = false): string {
   if (s.link !== 'connected') return '';
   const n = s.heardBy.map((p) => names.get(p) ?? 'someone');
-  if (n.length === 0) return s.mode === 'proximity' ? 'Nobody is close enough to hear you.' : 'Nobody else is here.';
+  if (n.length === 0) return whisper ? 'Nobody is close enough to hear your whisper.' : s.mode === 'proximity' ? 'Nobody is close enough to hear you.' : 'Nobody else is here.';
   const shown = n.slice(0, 3).join(', ');
   return `Heard by: ${shown}${n.length > 3 ? ` (+${n.length - 3})` : ''}`;
 }
@@ -179,7 +181,9 @@ export function VoicePanel({ conn }: { conn: RoomConnection; account: AccountVie
     if (s.availability === 'not_configured') setOpen(false);
   }, [s.availability]);
 
-  const z = zoneLabel(s, night);
+  const talk = useStore(talkStore);
+  const whispering = talk.whisper && talk.active;
+  const z = zoneLabel(s, night, whispering);
   // (v2.3) 'disabled' = host kill switch, 'busy' = capacity cap (both reconnect by themselves), 'idle' = voice was switched off.
   const unavailable = ['not_configured', 'quota_exhausted', 'provider_error', 'disabled', 'busy', 'idle'].includes(s.availability);
   const announceHeard = s.participants.some((p) => p.announce && p.speaking);
@@ -194,7 +198,7 @@ export function VoicePanel({ conn }: { conn: RoomConnection; account: AccountVie
         ? ['the Storyteller']
         : null;
   const privateLine = privateWith && privateWith.length ? `Private conversation with ${privateWith.join(', ')}` : null;
-  const heard = heardByLine(s, names);
+  const heard = heardByLine(s, names, whispering);
   // Big rooms: talkers on top, recent speakers next, the rest as compact chips. Recomputed only when
   // the participant list object changes (the engine patches it change-only).
   const crowd = useMemo(() => {

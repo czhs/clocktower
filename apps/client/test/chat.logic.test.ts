@@ -82,6 +82,23 @@ describe('chatScope', () => {
     expect(chatScope(base({ location: null })).kind).toBe('unknown');
   });
 
+  it('(talk modes) whispering outdoors: only the people next to you, marked "whispered"', () => {
+    const w = chatScope(base({ phase: 'day', here: 7, whisper: { on: true, near: 2 } }));
+    expect(w.kind).toBe('whisper');
+    expect(w.title).toBe('Whispering');
+    expect(w.detail).toContain('2 near you');
+    expect(w.tag).toBe('whispered');
+    expect(w.key).not.toBe(chatScope(base({ phase: 'day' })).key);
+    expect(chatScope(base({ whisper: { on: false, near: null } })).kind).toBe('square');
+  });
+
+  it('(talk modes) whispering indoors or at night is normal talk', () => {
+    const room = chatScope(base({ location: 'bld:tavern', here: 3, whisper: { on: true, near: null } }));
+    expect(room.kind).toBe('room');
+    expect(room.detail).toContain('whispering is normal talk');
+    expect(chatScope(base({ role: 'storyteller', phase: 'night', whisper: { on: true, near: 0 } })).kind).toBe('nobody');
+  });
+
   it('day and waiting room use the same wording', () => {
     expect(chatScope(base({ phase: 'day' })).title).toBe(chatScope(base({ phase: null })).title);
   });

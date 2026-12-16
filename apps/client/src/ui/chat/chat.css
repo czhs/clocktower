@@ -1,7 +1,9 @@
 /* Chat dock: bottom-left on desktop (voice panel .ctv is bottom-right, z 30). On phones the
    collapsed toggle sits bottom-right above the touch "use" button and the open chat is a
    full-width bottom sheet. */
-.ct-chat, .ct-chat-toggle { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 35; }
+.ct-chat, .ct-chat-dock { position: fixed; left: calc(12px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 35; }
+/* (talk modes) the folded chat: the Chat button + the talk-mode chip side by side */
+.ct-chat-dock { display: flex; align-items: center; gap: 6px; }
 .ct-chat {
   width: min(340px, calc(100vw - 24px)); max-height: min(46vh, 420px); display: flex; flex-direction: column;
   background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 6px 24px #0007;
@@ -39,7 +41,10 @@
 @media (max-width: 640px) {
   .ct-chat-peek { bottom: calc(212px + var(--safe-bottom)); }
   /* Above the joystick (left thumb column); the right column has the door button + voice. */
-  .ct-chat-toggle { bottom: calc(166px + var(--safe-bottom)); min-height: 40px; border-radius: 20px; padding: 6px 14px; }
+  .ct-chat-dock { bottom: calc(166px + var(--safe-bottom)); }
+  .ct-chat-toggle { min-height: 40px; border-radius: 20px; padding: 6px 14px; }
+  .ct-talk-chip { min-height: 40px; border-radius: 20px; }
+  .ct-talk-chip kbd { display: none; }
   .ct-chat, .ct-chat-ingame {
     left: calc(8px + var(--safe-left)); right: calc(8px + var(--safe-right)); bottom: calc(8px + var(--safe-bottom));
     width: auto; max-height: min(52dvh, 420px); z-index: 45; box-shadow: 0 -6px 30px #000c; background: var(--panel-solid);
@@ -116,3 +121,24 @@
   .ct-chat-report { opacity: 0.7; }
   .ct-chat-msg:hover .ct-chat-time { display: none; } /* sticky tap-hover on phones */
 }
+
+/* (talk modes) Normal / Whispering chip (T): muted while normal, a brass-edged lit pill while whispering */
+.ct-talk-chip {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 0; padding: 3px 8px; font-size: 0.82rem; line-height: 1.3;
+  color: var(--muted); background: #2a2736f2; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 4px 16px #0007;
+  font-variant: small-caps; letter-spacing: 0.05em;
+}
+.ct-chat-head .ct-talk-chip { margin-left: auto; margin-right: 4px; box-shadow: none; padding: 1px 7px; }
+.ct-talk-chip .ct-talk-glyph { width: 1.1em; text-align: center; color: var(--accent); font-variant: normal; }
+.ct-talk-chip kbd {
+  font-family: var(--mono); font-size: 0.7rem; font-variant: normal; line-height: 1.2; padding: 0 4px;
+  border: 1px solid var(--border-strong); border-radius: 3px; color: var(--muted); background: var(--panel-sunk);
+}
+.ct-talk-chip:hover:not(:disabled) { color: var(--text); }
+.ct-talk-chip.on { color: #f6ecd2; background: var(--accent-deep); border-color: var(--accent); box-shadow: 0 0 0 1px #d5b56a33, 0 4px 16px #0007; }
+.ct-talk-chip.on kbd { border-color: var(--accent); color: var(--accent); }
+.ct-talk-chip.pending { opacity: 0.75; }
+.ct-scope-whisper { background: #d5b56a12; }
+.ct-scope-whisper .ct-scope-title { color: var(--accent); }
+.ct-chat-whispered { margin-left: 5px; font-size: 0.78rem; font-style: italic; color: var(--accent); opacity: 0.85; }
+.ct-chat-whisper .ct-chat-text { font-style: italic; }

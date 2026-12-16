@@ -213,6 +213,8 @@ export interface SocialModule {
   ): void;
   /** Pins this viewer may see right now (WorldSnapshot.pins). */
   pinsFor(pid: string): PinView[];
+  /** World visibility: `viewer` sees `target` right now (= WorldModule.snapshotFor). Used by the talk modes. */
+  canSee(viewer: string, target: string): boolean;
 }
 
 export type ModuleFactory<M> = (host: RoomHost) => M;

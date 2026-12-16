@@ -1,11 +1,13 @@
-// Chat speech bubbles — pure logic (v2.2). Rendering lives in ./bubbles.ts.
+// Chat speech bubbles — pure logic (v2.2; talk modes: one bubble per line, up to 3 per speaker, "…" for
+// lines you cannot read). Rendering lives in ./bubbles.ts (Classic) and game3d/overlay/bubbles.ts (3D).
 //
 // A `chat:message` this client already received (the server delivers lobby chat to the lobby and
 // in-game chat only to the sender's acoustic zone, exactly like voice) is also shown as a small
 // bubble over the sender's avatar — but only when that avatar is one we are rendering right now.
 // Nothing here creates an avatar, reveals a position or sends anything: a message from someone we
-// cannot see stays in the chat panel only. 'storyteller' / 'system' messages never bubble.
-import type { ChatMessage } from '@ct/protocol';
+// cannot see stays in the chat panel only. 'storyteller' / 'system' messages never bubble for others; your own
+// lines always bubble for you (the Storyteller's own in-town lines too).
+import { TALK, type ChatMessage } from '@ct/protocol';
 
 export const SPEECH = {
   /** Characters kept before the ellipsis. */
@@ -13,17 +15,21 @@ export const SPEECH = {
   /** Soft line width (characters) and line cap. */
   lineChars: 28,
   maxLines: 4,
-  /** Display time: base + per char, clamped (fade included). */
-  minMs: 5000,
-  maxMs: 7000,
-  perCharMs: 25,
+  /** (talk modes) Every line hangs over the speaker's head this long, fade included. */
+  lineMs: TALK.bubbleMs,
   fadeInMs: 140,
   fadeOutMs: 600,
-  /** Bubbles shown at once (the oldest gives way); fewer on the low render tier. */
+  /** (talk modes) Bubbles per speaker: a newer line pushes the older ones up; past this the topmost pops. */
+  perSpeaker: TALK.maxBubbles,
+  /** Speakers with bubbles at once (the least recently active gives way); fewer on the low render tier. */
   maxBubbles: 6,
   maxBubblesLow: 4,
   /** Messages older than this on arrival (server clock) are not bubbled (stale replays). */
   staleMs: 15000,
+  /** The "pop" when a 4th line pushes the topmost bubble out (the events atlas poof, 6 frames). */
+  poofMs: 400,
+  /** Text of the bubble for lines this viewer cannot read (whispers out of range). */
+  dots: '…',
 } as const;
 
 const ELLIPSIS = '…';
@@ -82,10 +88,9 @@ export function wrapLines(text: string, lineChars: number = SPEECH.lineChars, ma
   return lines;
 }
 
-/** How long a bubble stays (ms), scaled with its length. */
-export function bubbleDurationMs(text: string): number {
-  const n = Array.from(text).length;
-  return Math.max(SPEECH.minMs, Math.min(SPEECH.maxMs, SPEECH.minMs + n * SPEECH.perCharMs));
+/** How long a bubble stays (ms): every line the same (talk modes: 5 s). */
+export function bubbleDurationMs(_text?: string): number {
+  return SPEECH.lineMs;
 }
 
 /** Opacity at `now`: quick fade in, fade out over the last fadeOutMs; 0 once expired. */
@@ -96,66 +101,141 @@ export function bubbleAlpha(b: Pick<SpeechBubble, 'born' | 'until'>, now: number
   return Math.max(0, Math.min(out, inn));
 }
 
-export interface SpeechBubble {
-  pid: string;
-  /** Message id (a replaced bubble gets the new id). */
+/** One chat line of a speaker: its wrapped text, or null for a line this viewer cannot read ("…"). */
+export interface SpeechLine {
   id: string;
-  /** Wrapped display text ('\n'-joined). */
-  text: string;
+  text: string | null;
   born: number;
   until: number;
-  /** Bumped on every replacement: the renderer redraws only when this changes. */
-  rev: number;
+}
+
+/** A speaker's live lines, oldest first (at most SPEECH.perSpeaker). */
+export interface SpeechStack {
+  pid: string;
+  lines: SpeechLine[];
 }
 
 /**
- * Live bubbles, one per speaker. `add` replaces that speaker's bubble; past the cap the oldest
- * bubble gives way. `visible(pid)` is the renderer's "am I drawing this avatar right now" check.
+ * One drawn bubble. A visible line is its own bubble; consecutive unreadable lines share one small "…"
+ * bubble that lasts as long as the newest of them.
+ */
+export interface SpeechBubble {
+  /** Stable while the bubble lives: the line id, or `dots:<oldest hidden line id of the run>`. */
+  key: string;
+  pid: string;
+  /** Wrapped display text ('\n'-joined), or SPEECH.dots. */
+  text: string;
+  dots: boolean;
+  born: number;
+  until: number;
+}
+
+/** A bubble pushed out by a newer line (the renderer plays a poof where it was). */
+export interface SpeechPoof {
+  pid: string;
+  key: string;
+  at: number;
+}
+
+/** The bubbles of one stack, NEWEST FIRST (bottom of the stack, nearest the head, first). */
+export function bubblesOf(st: SpeechStack, out: SpeechBubble[] = []): SpeechBubble[] {
+  out.length = 0;
+  for (let i = st.lines.length - 1; i >= 0; i--) {
+    const l = st.lines[i]!;
+    if (l.text !== null) {
+      out.push({ key: l.id, pid: st.pid, text: l.text, dots: false, born: l.born, until: l.until });
+      continue;
+    }
+    // a run of unreadable lines, newest first: [i .. j]
+    let j = i;
+    while (j > 0 && st.lines[j - 1]!.text === null) j--;
+    const first = st.lines[j]!;
+    out.push({ key: `dots:${first.id}`, pid: st.pid, text: SPEECH.dots, dots: true, born: first.born, until: l.until });
+    i = j;
+  }
+  return out;
+}
+
+/**
+ * Live speech bubbles, per speaker (talk modes). Each chat line is its own bubble for SPEECH.lineMs; a
+ * speaker keeps at most SPEECH.perSpeaker lines (a newer one pushes the older up, the topmost pops with a
+ * poof); lines this viewer could not read arrive as `chat:hidden` and show as "…". Past the speaker cap the
+ * least recently active speaker gives way, but never `keep` (your own). `visible(pid)` is the renderer's
+ * "am I drawing this avatar right now" check: nothing is ever added for someone we do not draw, and a
+ * speaker's bubbles go when their avatar does (no position or presence is revealed).
  */
 export class SpeechBook {
-  readonly list: SpeechBubble[] = [];
-  private rev = 0;
+  /** Least recently active speaker first. */
+  readonly stacks: SpeechStack[] = [];
+  /** Bubbles pushed out since the renderer last drained this list. */
+  readonly poofs: SpeechPoof[] = [];
 
-  add(m: Pick<ChatMessage, 'id' | 'fromPid' | 'text' | 'scope'>, now: number, visible: (pid: string) => boolean, cap: number = SPEECH.maxBubbles, keep: string | null = null): SpeechBubble | null {
-    if (!bubbleScope(m) || !visible(m.fromPid)) return null;
+  /**
+   * A readable line (chat:message). `keep` is this client's own pid: your own lines always bubble for you, the
+   * Storyteller's included (their in-town lines carry scope 'storyteller'; for everyone else those stay panel-only).
+   */
+  add(m: Pick<ChatMessage, 'id' | 'fromPid' | 'text' | 'scope'>, now: number, visible: (pid: string) => boolean, cap: number = SPEECH.maxBubbles, keep: string | null = null): SpeechLine | null {
+    const own = !!keep && m.fromPid === keep && m.scope === 'storyteller';
+    if ((!bubbleScope(m) && !own) || !m.fromPid || !visible(m.fromPid)) return null;
     const one = bubbleText(m.text);
     if (!one) return null;
-    const text = wrapLines(one).join('\n');
-    const until = now + bubbleDurationMs(one);
-    let b = this.list.find((x) => x.pid === m.fromPid);
-    if (b) {
-      // replacement: move to the end (newest), keep the slot object
-      this.list.splice(this.list.indexOf(b), 1);
-      b.id = m.id;
-      b.text = text;
-      b.born = now;
-      b.until = until;
-      b.rev = ++this.rev;
-    } else b = { pid: m.fromPid, id: m.id, text, born: now, until, rev: ++this.rev };
-    this.list.push(b);
+    return this.push(m.fromPid, { id: m.id, text: wrapLines(one).join('\n'), born: now, until: now + SPEECH.lineMs }, now, cap, keep);
+  }
+
+  /** An unreadable line (chat:hidden): a "…" bubble. */
+  addHidden(h: { pid: string; id: string }, now: number, visible: (pid: string) => boolean, cap: number = SPEECH.maxBubbles, keep: string | null = null): SpeechLine | null {
+    if (!h.pid || !visible(h.pid)) return null;
+    return this.push(h.pid, { id: h.id, text: null, born: now, until: now + SPEECH.lineMs }, now, cap, keep);
+  }
+
+  private push(pid: string, line: SpeechLine, now: number, cap: number, keep: string | null): SpeechLine {
+    let st = this.stacks.find((x) => x.pid === pid);
+    if (st) this.stacks.splice(this.stacks.indexOf(st), 1);
+    else st = { pid, lines: [] };
+    this.stacks.push(st); // most recently active last
+    if (st.lines.some((l) => l.id === line.id)) return line; // a replayed line
+    st.lines.push(line);
+    while (st.lines.length > SPEECH.perSpeaker) {
+      const gone = st.lines.shift()!;
+      // its bubble disappears unless it was part of a "…" run that goes on
+      if (gone.text !== null) this.poofs.push({ pid, key: gone.id, at: now });
+      else if (st.lines[0]?.text !== null) this.poofs.push({ pid, key: `dots:${gone.id}`, at: now });
+    }
+    if (this.poofs.length > 32) this.poofs.splice(0, this.poofs.length - 32);
     this.trim(cap, keep);
-    return b;
+    return line;
   }
 
-  /** Drop expired bubbles and those whose avatar is no longer drawn. Returns how many remain. */
+  /** Drop expired lines and the speakers no longer drawn. Returns how many speakers keep bubbles. */
   prune(now: number, visible: (pid: string) => boolean): number {
-    for (let i = this.list.length - 1; i >= 0; i--) {
-      const b = this.list[i]!;
-      if (now >= b.until || !visible(b.pid)) this.list.splice(i, 1);
+    for (let i = this.stacks.length - 1; i >= 0; i--) {
+      const st = this.stacks[i]!;
+      if (!visible(st.pid)) {
+        this.stacks.splice(i, 1);
+        continue;
+      }
+      while (st.lines.length && now >= st.lines[0]!.until) st.lines.shift();
+      if (!st.lines.length) this.stacks.splice(i, 1);
     }
-    return this.list.length;
+    return this.stacks.length;
   }
 
-  /** Keep at most `cap` bubbles: the oldest go first, but `keep`'s (your own) bubble stays. */
+  /** Keep at most `cap` speakers: the least recently active go first, but `keep`'s (your own) stay. */
   trim(cap: number, keep: string | null = null) {
-    for (let i = 0; this.list.length > Math.max(1, cap) && i < this.list.length; ) {
-      if (this.list[i]!.pid === keep) i++;
-      else this.list.splice(i, 1);
+    for (let i = 0; this.stacks.length > Math.max(1, cap) && i < this.stacks.length; ) {
+      if (this.stacks[i]!.pid === keep) i++;
+      else this.stacks.splice(i, 1);
     }
+  }
+
+  /** Take the poofs recorded so far. */
+  drainPoofs(): SpeechPoof[] {
+    return this.poofs.splice(0, this.poofs.length);
   }
 
   clear() {
-    this.list.length = 0;
+    this.stacks.length = 0;
+    this.poofs.length = 0;
   }
 }
 
