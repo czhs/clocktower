@@ -1,11 +1,14 @@
-// v3 WP4 (v3-overlay). Chat speech bubbles over the 3D avatars (v2.2 rules, social/speech.ts).
+// v3 WP4 (v3-overlay). Chat speech bubbles over the 3D avatars (rules: game/social/speech.ts).
 //
-// Logic reused unchanged: SpeechBook (one bubble per speaker, cap 6 / 4 on the low tier, your own bubble
-// never gives way), bubbleText / wrapLines / bubbleDurationMs / bubbleAlpha, and stackBubbles through
-// anchors.layoutBubbles. Secrecy as in v2: input is only `chat:message` events this client already
-// received; a bubble lives only while its speaker's avatar is drawn in the viewer's place (OverlayFrame.drawn,
-// v2's sprite-visible rule, not camera culling) and goes away with it; while the speaker's head is off the
-// canvas the bubble keeps its slot and timer and is just not drawn. 'storyteller' / 'system' never bubble.
+// Talk modes (stacked bubbles): every chat line is its OWN bubble for 5 s. A speaker shows up to 3, newest at
+// the bottom (just above the name); a newer line pushes the older ones up (they glide, or snap with reduced
+// motion), and a 4th line pops the topmost one with the events atlas poof. A line this viewer could not read
+// (a whisper out of range: `chat:hidden`) shows as a small "…" bubble; consecutive ones share one.
+// Secrecy as in v2: input is only `chat:message` / `chat:hidden` events this client already received; a bubble
+// is added only while its speaker's avatar is drawn in the viewer's place (OverlayFrame.drawn, v2's sprite-visible
+// rule, not camera culling) and goes away with it; walking into range later never reveals an earlier line (the
+// server never sent it). While the speaker's head is off the canvas the bubbles keep their timers and are just not
+// drawn. 'storyteller' / 'system' never bubble.
 //
 // Drawing (lead decision D2, 2026-10-17): each bubble is ONE DOM element (surface.bubble()) stacked ABOVE
 // the name labels (surface Z_ORDER), so no name shows through a bubble:
@@ -13,23 +16,21 @@
 //     into a data: URL by atlas.url(); slice 3 3 4 3 incl. the 1-px shadow, kit.json meta.nineSlice
 //     frame_bubble, `fill` for the middle), sized in whole texels (width / height / border widths × px);
 //   * the text is the element's own Text node, set with textContent (never markup), measured once per
-//     message on an invisible probe (one shared span, so the box's explicit size never feeds back), rounded
+//     bubble on an invisible probe (one shared span, so the box's explicit size never feeds back), rounded
 //     up to whole CSS px, and once more when the web fonts arrive or when it measured 0 (hidden town);
-//   * the `bubble_tail` is a decorative child (aria-hidden), so it paints over the box's bottom edge (its
-//     rows 0..2 open the gold line, indicators.json bubble_sample_1) and moves with the box.
-// DOM writes: the box moves by transform only (place.ts); text / size / skin are written on change only
-// (new message, UI scale, day↔night art); opacity is quantised to quarter steps (the atlas' 3-step dissolve),
-// so a walking crowd with bubbles adds no non-transform writes (the D2 v3WalkDomMutPerSec budget).
-// A speaker's person pins (social view, FX canvas) stay visible: the bubble climbs over them.
-// Slots belong to a SPEAKER (SpeechBook keeps one bubble per pid), not to a list index: another bubble
-// expiring, its speaker leaving or posting again never rewrites this one's element. Freed slots are reused.
-// Paint order between bubbles = newest on top (a slot whose bubble got a new message moves to the end of
-// the root once, like v2 drawing the list in order).
-import type { ChatMessage } from '@ct/protocol';
+//   * the `bubble_tail` is a decorative child (aria-hidden) on the NEWEST bubble of a speaker only (it points at
+//     the speaker; the older ones float above it).
+// Layout: a speaker's bubbles form one column; the columns of different speakers are stacked against each other
+// with anchors.layoutBubbles exactly like single bubbles were (a newer column climbs over an older one it covers).
+// DOM writes: boxes move by transform only (place.ts); text / size / skin are written on change only; opacity is
+// quantised to quarter steps (the atlas' 3-step dissolve). The poof is drawn on the FX canvas (no DOM).
+// Slots belong to a BUBBLE (its key: the line id, or `dots:<id>`), not to a list index: another bubble expiring,
+// its speaker leaving or posting again never rewrites this one's element. Freed slots are reused.
+import type { ChatHidden, ChatMessage } from '@ct/protocol';
 import { serverNow } from '../../net/serverTime';
-import { bubbleAlpha, SPEECH, SpeechBook, type BubbleBox } from '../../game/social/speech';
+import { bubbleAlpha, bubblesOf, SPEECH, SpeechBook, type BubbleBox, type SpeechBubble } from '../../game/social/speech';
 import { layoutBubbles, stackBase, type BubbleIn, type BubbleOut } from './anchors';
-import { newPlaceState, place, setShown, setStyle, setText, type PlaceState } from './place';
+import { newPlaceState, place, setShown, setStyle, type PlaceState } from './place';
 import { bubbleFontPx, measureEl, type BubbleEl } from './surface';
 import type { OverlayEnv, OverlayFrame, OverlayView } from './types';
 
@@ -46,15 +47,23 @@ export const TAIL_ROWS = 2;
 const TAIL = { w: 7, h: 5, ax: 2, ay: 4 };
 /** DOM opacity steps (the atlas' 3-step dissolve + full): a fade costs ≤ 4 writes, not one per frame. */
 export const ALPHA_STEPS = 4;
+/** Gap between two bubbles of one speaker (texels). */
+const GAP = 1;
+/** A pushed-up bubble glides to its new place with this time constant (ms); reduced motion snaps. */
+const GLIDE_MS = 70;
+/** The events atlas poof: 6 frames at 15 fps; drawn with its anchor here (texels) on the popped bubble's centre. */
+const POOF = { frames: 6, fps: 15, ax: 16, ay: 26 };
 
 interface Slot {
   el: BubbleEl;
-  /** The speaker this slot shows ('' = free). */
+  /** The bubble this slot shows ('' = free). */
+  key: string;
   pid: string;
   /** Text needs measuring on the probe (new text / font / UI scale, web fonts arrived, or measured 0). */
   dirty: boolean;
   st: PlaceState;
-  rev: number;
+  /** The text written into the element. */
+  text: string;
   font: number;
   color: string;
   /** Measured text size (CSS px). */
@@ -77,9 +86,11 @@ interface Slot {
   /** Exact alpha (debug) and the last written (quantised) opacity. */
   alpha: number;
   opacity: number;
-  /** Last laid-out box (root-local CSS px), for the debug hook. */
+  /** Current (gliding) box position, root-local CSS px; NaN = not placed yet. */
   left: number;
   top: number;
+  /** The box was drawn this frame. */
+  onScreen: boolean;
 }
 
 export interface BubbleShown {
@@ -91,63 +102,86 @@ export interface BubbleShown {
 }
 
 export interface BubblesView extends OverlayView {
+  /** Bubbles drawn this frame: per speaker oldest (topmost) first, speakers least recently active first. */
   shown(): BubbleShown[];
-  /** Debug: incoming chat messages added / stale / rejected, the book size and the bubbles laid out this frame. */
+  /** Debug: incoming chat lines added / stale / rejected, the book size and the bubbles laid out this frame. */
   intake(): Record<string, unknown>;
+}
+
+interface Poof {
+  x: number;
+  y: number;
+  t0: number;
 }
 
 export function createBubblesView(env: OverlayEnv, opts: { lowTier(): boolean; myPid(): string | null }): BubblesView {
   const { surface, atlas, stats, deps } = env;
   const book = new SpeechBook();
-  /** Every slot ever made (destroy) / the slot of each speaker with a live bubble / free slots. */
+  /** Every slot ever made (destroy) / the slot of each live bubble / free slots. */
   const slots: Slot[] = [];
-  const byPid = new Map<string, Slot>();
+  const byKey = new Map<string, Slot>();
   const free: Slot[] = [];
-  /** Slot of book.list[i] this frame. */
-  const live: Slot[] = [];
   const dirty: Slot[] = [];
   let fontSeen = surface.fontEpoch();
   const items: BubbleIn[] = [];
   const boxes: BubbleBox[] = [];
   const outs: BubbleOut[] = [];
   let drawn: ReadonlySet<string> = new Set();
-  /** book.list index of each laid-out (on-screen) bubble. */
-  const idx: number[] = [];
-  /** Slots shown last frame (hidden again when their bubble is gone). */
+  /** Bubbles of each stack this frame (newest first), reused arrays. */
+  const perStack: SpeechBubble[][] = [];
+  /** book.stacks index of each laid-out (on-screen) column. */
+  const col: number[] = [];
+  /** Live keys this frame. */
+  const liveKeys = new Set<string>();
+  /** Drawn order for shown(): slots, per column oldest first. */
+  let order: Slot[] = [];
   let shownSlots: Slot[] = [];
   let nextShown: Slot[] = [];
+  const poofs: Poof[] = [];
   const baseBuf = { x: 0, y: 0 };
-  let shownN = 0;
+  let lastNow = 0;
   /** The text sizing probe (created with the first measured bubble). */
   let probe: HTMLElement | null = null;
   let probeFont = 0;
   const visible = (pid: string) => drawn.has(pid);
   const cap = () => (opts.lowTier() ? SPEECH.maxBubblesLow : SPEECH.maxBubbles);
 
-  /** Debug (C1): what happened to each incoming chat message. */
-  const intake = { added: 0, stale: 0, rejected: 0, lastAgeMs: null as number | null, lastDrawn: false };
-  const off = deps.conn.events.on('chat:message', (m: ChatMessage) => {
-    if (typeof m.at === 'number') intake.lastAgeMs = Math.round(serverNow() - m.at);
-    intake.lastDrawn = !!m.fromPid && drawn.has(m.fromPid);
-    if (typeof m.at === 'number' && serverNow() - m.at > SPEECH.staleMs) {
-      intake.stale++;
-      return;
-    }
-    if (book.add(m, performance.now(), visible, cap(), opts.myPid())) intake.added++;
-    else intake.rejected++;
-  });
+  /** Debug (C1): what happened to each incoming chat line. */
+  const intake = { added: 0, hidden: 0, stale: 0, rejected: 0, lastAgeMs: null as number | null, lastDrawn: false };
+  const stale = (at: unknown) => typeof at === 'number' && serverNow() - at > SPEECH.staleMs;
+  const offs = [
+    deps.conn.events.on('chat:message', (m: ChatMessage) => {
+      if (typeof m.at === 'number') intake.lastAgeMs = Math.round(serverNow() - m.at);
+      intake.lastDrawn = !!m.fromPid && drawn.has(m.fromPid);
+      if (stale(m.at)) {
+        intake.stale++;
+        return;
+      }
+      if (book.add(m, performance.now(), visible, cap(), opts.myPid())) intake.added++;
+      else intake.rejected++;
+    }),
+    deps.conn.events.on('chat:hidden', (h: ChatHidden) => {
+      if (stale(h.at)) {
+        intake.stale++;
+        return;
+      }
+      if (book.addHidden(h, performance.now(), visible, cap(), opts.myPid())) intake.hidden++;
+      else intake.rejected++;
+    }),
+  ];
 
-  function slotFor(pid: string): Slot {
-    let s = byPid.get(pid);
+  function slotFor(b: SpeechBubble): Slot {
+    let s = byKey.get(b.key);
     if (s) return s;
     s = free.pop();
     if (!s) {
       s = {
         el: surface.bubble(),
+        key: '',
         pid: '',
         dirty: true,
         st: newPlaceState(),
-        rev: -1,
+        text: '\0',
         font: 0,
         color: '',
         tw: 0,
@@ -164,15 +198,26 @@ export function createBubblesView(env: OverlayEnv, opts: { lowTier(): boolean; m
         tailOn: null,
         alpha: -1,
         opacity: -1,
-        left: 0,
-        top: 0,
+        left: NaN,
+        top: NaN,
+        onScreen: false,
       };
       slots.push(s);
     }
-    s.pid = pid;
-    s.rev = -1; // a reused slot shows a new message: its text is rewritten (its written styles stay valid)
-    byPid.set(pid, s);
+    s.key = b.key;
+    s.pid = b.pid;
+    s.left = s.top = NaN; // a new bubble appears in place (no glide from the slot's last use)
+    byKey.set(b.key, s);
     return s;
+  }
+
+  function release(s: Slot) {
+    byKey.delete(s.key);
+    s.key = '';
+    s.pid = '';
+    s.alpha = -1;
+    s.onScreen = false;
+    free.push(s);
   }
 
   /** Box geometry in whole texels (written only when the size or the UI scale changed). */
@@ -229,6 +274,7 @@ export function createBubblesView(env: OverlayEnv, opts: { lowTier(): boolean; m
     }
   }
 
+  /** The tail tip at `tailX` (CSS px from the box's left), or no tail (-1). */
   function placeTail(s: Slot, tailX: number, px: number) {
     const tail = s.el.tail;
     const on = tailX >= 0 && s.tailSkin !== '';
@@ -260,7 +306,10 @@ export function createBubblesView(env: OverlayEnv, opts: { lowTier(): boolean; m
     }
     for (const s of list) {
       const text = s.el.text.textContent ?? '';
-      setText(p, text, stats);
+      if (p.textContent !== text) {
+        p.textContent = text;
+        stats.content++;
+      }
       const m = measureEl(p);
       s.tw = m.w;
       s.th = m.h;
@@ -270,70 +319,92 @@ export function createBubblesView(env: OverlayEnv, opts: { lowTier(): boolean; m
     }
   }
 
+  /** Glide toward the target (whole CSS px); snaps on the first placement, with reduced motion, and when close. */
+  function glide(cur: number, target: number, dt: number, still: boolean): number {
+    if (!Number.isFinite(cur) || still) return target;
+    const next = cur + (target - cur) * Math.min(1, dt / GLIDE_MS);
+    return Math.abs(next - target) < 0.75 ? target : next;
+  }
+
   function update(f: OverlayFrame) {
     drawn = f.drawn;
-    if (!book.list.length && !shownN) return;
     const now = f.now;
+    const dt = lastNow ? Math.min(100, now - lastNow) : 16;
+    lastNow = now;
+    if (!book.stacks.length && !shownSlots.length && !poofs.length && !book.poofs.length) return;
     book.prune(now, visible);
     book.trim(cap(), opts.myPid());
-    const n = book.list.length;
     const px = f.px;
     const font = bubbleFontPx(px);
     const color = f.tokens.text;
-    const nine = n ? atlas.url('indicators', 'bubble_nine', f.night) : null;
-    const tail = n ? atlas.url('indicators', 'bubble_tail', f.night) : null;
-    // 0. slots of the bubbles that are gone (expired, trimmed, speaker left) go back to the free list
-    //    (n ≤ 6: a plain scan, no allocation; done every frame, since one bubble can go while another arrives)
-    for (const [pid, s] of byPid) {
-      let alive = false;
-      for (let i = 0; i < n && !alive; i++) alive = book.list[i]!.pid === pid;
-      if (!alive) release(pid, s);
+    const nS = book.stacks.length;
+    // 0. the bubbles of this frame (newest first per speaker)
+    liveKeys.clear();
+    for (let i = 0; i < nS; i++) {
+      const list = bubblesOf(book.stacks[i]!, (perStack[i] ??= []));
+      for (const b of list) liveKeys.add(b.key);
     }
+    // 1. poofs: a bubble pushed out by a 4th line pops where it was last drawn
+    for (const p of book.drainPoofs()) {
+      const s = byKey.get(p.key);
+      if (s && s.onScreen && Number.isFinite(s.left)) poofs.push({ x: s.left + (s.bw * px) / 2, y: s.top + (s.bh * px) / 2, t0: now });
+    }
+    // 2. slots of the bubbles that are gone (expired, popped, speaker left) go back to the free list
+    for (const s of [...byKey.values()]) if (!liveKeys.has(s.key)) release(s);
     const fe = surface.fontEpoch();
     const fontsChanged = fe !== fontSeen;
     fontSeen = fe;
-    // 1. content (writes), then 2. measure the changed ones on the probe
+    const nine = nS ? atlas.url('indicators', 'bubble_nine', f.night) : null;
+    const tail = nS ? atlas.url('indicators', 'bubble_tail', f.night) : null;
+    // 3. content (writes), then measure the changed ones on the probe
     dirty.length = 0;
-    live.length = n;
-    for (let i = 0; i < n; i++) {
-      const b = book.list[i]!;
-      const s = slotFor(b.pid);
-      live[i] = s;
-      if (s.geomPx !== px || fontsChanged) s.dirty = true;
-      if (s.rev !== b.rev) {
-        s.rev = b.rev;
-        s.el.text.textContent = b.text; // never markup
-        surface.root.appendChild(s.el.box); // newest message paints on top of the other bubbles
-        stats.content += 2;
-        s.dirty = true;
+    for (let i = 0; i < nS; i++) {
+      for (const b of perStack[i]!) {
+        const s = slotFor(b);
+        if (s.geomPx !== px || fontsChanged) s.dirty = true;
+        if (s.text !== b.text) {
+          s.text = b.text;
+          s.el.text.textContent = b.text; // never markup
+          surface.root.appendChild(s.el.box); // the newest bubble paints on top of the others
+          stats.content += 2;
+          s.dirty = true;
+        }
+        if (s.font !== font) {
+          s.font = font;
+          setStyle(s.el.box, 'fontSize', `${font}px`, stats);
+          s.dirty = true;
+        }
+        if (s.color !== color) {
+          s.color = color;
+          setStyle(s.el.box, 'color', color, stats);
+        }
+        if (s.dirty) dirty.push(s);
       }
-      if (s.font !== font) {
-        s.font = font;
-        setStyle(s.el.box, 'fontSize', `${font}px`, stats);
-        s.dirty = true;
-      }
-      if (s.color !== color) {
-        s.color = color;
-        setStyle(s.el.box, 'color', color, stats);
-      }
-      if (s.dirty) dirty.push(s);
     }
     measure(dirty, font, px);
-    for (let i = 0; i < n; i++) {
-      const s = live[i]!;
-      geometry(s, px);
-      skin(s, f, nine, tail);
-    }
-    // 3. stack + clamp (only bubbles whose speaker's head projects this frame)
+    // 4. one column per speaker whose head projects this frame
     let m = 0;
-    for (let i = 0; i < n; i++) {
-      const b = book.list[i]!;
-      const s = live[i]!;
-      nextShown.push(s);
-      const a = f.byPid.get(b.pid);
+    order = [];
+    for (let i = 0; i < nS; i++) {
+      const st = book.stacks[i]!;
+      const list = perStack[i]!;
+      let w = 0;
+      let h = 0;
+      for (let j = 0; j < list.length; j++) {
+        const s = byKey.get(list[j]!.key)!;
+        geometry(s, px);
+        skin(s, f, nine, tail);
+        w = Math.max(w, s.bw * px);
+        h += s.bh * px + (j > 0 ? GAP * px : 0);
+      }
+      const a = f.byPid.get(st.pid);
       if (!a) {
-        // drawn (pruned above otherwise) but off the canvas right now: keep it, draw nothing
-        setShown(s.el.box, s.st, false, stats);
+        // drawn (pruned above otherwise) but off the canvas right now: keep them, draw nothing
+        for (const b of list) {
+          const s = byKey.get(b.key)!;
+          s.onScreen = false;
+          setShown(s.el.box, s.st, false, stats);
+        }
         continue;
       }
       const base = stackBase(a.label, a.head, px, baseBuf);
@@ -341,79 +412,96 @@ export function createBubblesView(env: OverlayEnv, opts: { lowTier(): boolean; m
       const it = (items[m] ??= { x: 0, y: 0, w: 0, h: 0, tail: 0 });
       it.x = base.x;
       it.y = base.y;
-      it.w = s.bw * px;
-      it.h = (s.bh + TAIL_ROWS) * px;
+      it.w = w;
+      it.h = h + TAIL_ROWS * px;
       it.tail = TAIL_ROWS * px;
-      idx[m++] = i;
+      col[m++] = i;
     }
-    idx.length = m;
+    col.length = m;
     layoutBubbles(items, m, f.w, px, boxes, outs, 200);
-    // 4. place the boxes (transform only), their tails and the quantised opacity
-    for (let j = 0; j < m; j++) {
-      const i = idx[j]!;
-      const b = book.list[i]!;
-      const s = live[i]!;
-      const o = outs[j]!;
-      const alpha = bubbleAlpha(b, now, f.still);
-      s.alpha = alpha;
-      s.left = o.left;
-      s.top = o.top;
-      const q = Math.round(alpha * ALPHA_STEPS) / ALPHA_STEPS;
-      if (q !== s.opacity) {
-        s.opacity = q;
-        setStyle(s.el.box, 'opacity', String(q), stats);
+    // 5. place each column: newest at the bottom with the tail, older ones above, all centred on the column
+    for (let k = 0; k < m; k++) {
+      const i = col[k]!;
+      const list = perStack[i]!;
+      const o = outs[k]!;
+      const it = items[k]!;
+      const cx = o.left + it.w / 2;
+      let bottom = o.top + it.h - TAIL_ROWS * px;
+      const column: Slot[] = [];
+      for (let j = 0; j < list.length; j++) {
+        const b = list[j]!;
+        const s = byKey.get(b.key)!;
+        const bw = s.bw * px;
+        const tLeft = Math.round(cx - bw / 2);
+        const tTop = Math.round(bottom - s.bh * px);
+        bottom = tTop - GAP * px;
+        s.left = glide(s.left, tLeft, dt, f.still);
+        s.top = glide(s.top, tTop, dt, f.still);
+        s.onScreen = true;
+        const alpha = bubbleAlpha(b, now, f.still);
+        s.alpha = alpha;
+        const q = Math.round(alpha * ALPHA_STEPS) / ALPHA_STEPS;
+        if (q !== s.opacity) {
+          s.opacity = q;
+          setStyle(s.el.box, 'opacity', String(q), stats);
+        }
+        // the tail: newest bubble only, over the speaker while it fits under the box
+        const tailX = j === 0 && o.tailX >= 0 ? Math.max(3 * px, Math.min(bw - 3 * px, Math.round(o.left + o.tailX - s.left))) : -1;
+        placeTail(s, tailX, px);
+        place(s.el.box, s.st, Math.round(s.left), Math.round(s.top), stats);
+        setShown(s.el.box, s.st, true, stats);
+        nextShown.push(s);
+        column.push(s);
       }
-      placeTail(s, o.tailX, px);
-      place(s.el.box, s.st, o.left, o.top, stats);
+      for (let j = column.length - 1; j >= 0; j--) order.push(column[j]!); // oldest (top) first
     }
-    // 5. hide what was shown last frame and has no bubble now (released slots)
-    for (const s of shownSlots) if (s.pid === '') setShown(s.el.box, s.st, false, stats);
+    // 6. hide what was shown last frame and is not drawn now (released, or its speaker off the canvas)
+    for (const s of shownSlots) if (!s.onScreen || s.key === '') setShown(s.el.box, s.st, false, stats);
     const t = shownSlots;
     shownSlots = nextShown;
     nextShown = t;
     nextShown.length = 0;
-    shownN = n;
-  }
-
-  function release(pid: string, s: Slot) {
-    byPid.delete(pid);
-    s.pid = '';
-    s.alpha = -1;
-    free.push(s);
+    // 7. the poofs (FX canvas, under the bubbles)
+    for (let i = poofs.length - 1; i >= 0; i--) {
+      const p = poofs[i]!;
+      const fi = Math.floor(((now - p.t0) / 1000) * POOF.fps);
+      if (fi >= POOF.frames) {
+        poofs.splice(i, 1);
+        continue;
+      }
+      f.fx.blit(atlas.frame('events', `poof_${f.still ? 0 : fi}`, f.night), p.x, p.y, POOF.ax, POOF.ay, f.still ? 1 - fi / POOF.frames : 1);
+    }
   }
 
   return {
     update,
-    intake: () => ({ ...intake, list: book.list.length, shownN }),
+    intake: () => ({ ...intake, speakers: book.stacks.length, shownN: shownSlots.length, poofs: poofs.length }),
     shown() {
       const px = surface.fx.px;
       const out: BubbleShown[] = [];
-      for (const i of idx) {
-        const b = book.list[i];
-        const s = live[i];
-        if (!b || !s || i >= shownN || s.pid !== b.pid) continue;
-        const p = surface.toPage(s.left, s.top);
-        out.push({ pid: b.pid, text: b.text, alpha: s.alpha, box: { x: p.x, y: p.y, width: s.bw * px, height: s.bh * px } });
+      for (const s of order) {
+        if (s.key === '' || !s.onScreen) continue;
+        const p = surface.toPage(Math.round(s.left), Math.round(s.top));
+        out.push({ pid: s.pid, text: s.text, alpha: s.alpha, box: { x: p.x, y: p.y, width: s.bw * px, height: s.bh * px } });
       }
       return out;
     },
     destroy() {
-      off();
+      for (const off of offs) off();
       book.clear();
       for (const s of slots) s.el.box.remove();
       stats.content += slots.length;
       slots.length = 0;
-      byPid.clear();
+      byKey.clear();
       free.length = 0;
-      live.length = 0;
       shownSlots.length = 0;
+      order = [];
+      poofs.length = 0;
       if (probe) {
         probe.remove();
         stats.content++;
         probe = null;
       }
-      shownN = 0;
-      idx.length = 0;
     },
   };
 }

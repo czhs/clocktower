@@ -1,7 +1,7 @@
-// v2.2 chat speech bubbles: pure logic (apps/client/src/game/social/speech.ts).
+// v2.2 chat speech bubbles (talk modes: stacked, 3 per speaker, "…" for hidden lines): pure logic (apps/client/src/game/social/speech.ts).
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '@ct/protocol';
-import { bubbleAlpha, bubbleDurationMs, bubbleScope, bubbleText, SPEECH, SpeechBook, stackBubbles, wrapLines, type BubbleBox } from '../src/game/social/speech';
+import { bubbleAlpha, bubblesOf, bubbleDurationMs, bubbleScope, bubbleText, SPEECH, SpeechBook, stackBubbles, wrapLines, type BubbleBox } from '../src/game/social/speech';
 
 const msg = (fromPid: string | null, text: string, scope: ChatMessage['scope'] = 'zone', id = Math.random().toString(36).slice(2)): ChatMessage => ({ id, fromPid, fromName: fromPid ?? 'System', text, scope, at: 0 });
 const all = () => true;
@@ -20,19 +20,20 @@ describe('scoping', () => {
     const book = new SpeechBook();
     const seen = new Set(['me', 'b']);
     expect(book.add(msg('hidden', 'psst'), 0, (p) => seen.has(p))).toBeNull();
-    expect(book.add(msg('b', 'hello'), 0, (p) => seen.has(p))?.pid).toBe('b');
-    expect(book.add(msg('me', 'my own line'), 0, (p) => seen.has(p))?.pid).toBe('me');
+    expect(book.add(msg('b', 'hello'), 0, (p) => seen.has(p))?.text).toBe('hello');
+    expect(book.add(msg('me', 'my own line'), 0, (p) => seen.has(p))).not.toBeNull();
     expect(book.add(msg('st', 'night falls', 'storyteller'), 0, all)).toBeNull();
     expect(book.add(msg(null, 'Alice joined', 'system'), 0, all)).toBeNull();
-    expect(book.list.map((b) => b.pid)).toEqual(['b', 'me']);
+    expect(book.addHidden({ pid: 'hidden', id: 'h1' }, 0, (p) => seen.has(p))).toBeNull();
+    expect(book.stacks.map((s) => s.pid)).toEqual(['b', 'me']);
   });
 
-  it('drops a bubble when its avatar stops being drawn (left the place)', () => {
+  it('drops a speaker\'s bubbles when its avatar stops being drawn (left the place)', () => {
     const book = new SpeechBook();
     book.add(msg('a', 'x'), 0, all);
     book.add(msg('b', 'y'), 0, all);
     expect(book.prune(100, (p) => p !== 'a')).toBe(1);
-    expect(book.list[0]!.pid).toBe('b');
+    expect(book.stacks[0]!.pid).toBe('b');
   });
 
   it('ignores blank messages', () => {
@@ -40,54 +41,86 @@ describe('scoping', () => {
   });
 });
 
-describe('replacement, cap and expiry', () => {
-  it('a newer message from the same person replaces their bubble', () => {
+describe('stacks (talk modes): one bubble per line, at most 3 per speaker, cap and expiry', () => {
+  it('each line is its own bubble; newer ones come first (bottom of the column)', () => {
     const book = new SpeechBook();
-    const first = book.add(msg('a', 'first', 'zone', 'm1'), 0, all)!;
+    book.add(msg('a', 'first', 'zone', 'm1'), 0, all);
     book.add(msg('b', 'other'), 10, all);
-    const second = book.add(msg('a', 'second', 'zone', 'm2'), 1000, all)!;
-    expect(book.list.length).toBe(2);
-    expect(second).toBe(first); // same slot object, redrawn
-    expect(second.id).toBe('m2');
-    expect(second.text).toBe('second');
-    expect(second.born).toBe(1000);
-    expect(second.rev).toBeGreaterThan(1);
-    expect(book.list.map((b) => b.pid)).toEqual(['b', 'a']); // newest last (drawn on top)
+    book.add(msg('a', 'second', 'zone', 'm2'), 1000, all);
+    expect(book.stacks.map((s) => s.pid)).toEqual(['b', 'a']); // most recently active last (drawn on top)
+    const a = bubblesOf(book.stacks[1]!);
+    expect(a.map((b) => b.text)).toEqual(['second', 'first']);
+    expect(a.map((b) => b.key)).toEqual(['m2', 'm1']);
+    expect(a[0]!.until).toBe(1000 + SPEECH.lineMs);
+    expect(a[1]!.until).toBe(SPEECH.lineMs); // the older line keeps its own timer
   });
 
-  it('caps how many show at once; the oldest give way', () => {
+  it('a 4th line within the window pops the topmost one (a poof is recorded)', () => {
+    const book = new SpeechBook();
+    for (let i = 1; i <= 4; i++) book.add(msg('a', `line ${i}`, 'zone', `m${i}`), i * 100, all);
+    expect(SPEECH.perSpeaker).toBe(3);
+    expect(bubblesOf(book.stacks[0]!).map((b) => b.text)).toEqual(['line 4', 'line 3', 'line 2']);
+    expect(book.drainPoofs()).toEqual([{ pid: 'a', key: 'm1', at: 400 }]);
+    expect(book.drainPoofs()).toEqual([]);
+  });
+
+  it('a replayed line is not added twice', () => {
+    const book = new SpeechBook();
+    book.add(msg('a', 'hi', 'zone', 'm1'), 0, all);
+    book.add(msg('a', 'hi', 'zone', 'm1'), 10, all);
+    expect(book.stacks[0]!.lines.length).toBe(1);
+  });
+
+  it('lines you cannot read show as one small "…" bubble per run', () => {
+    const book = new SpeechBook();
+    book.addHidden({ pid: 'a', id: 'h1' }, 0, all);
+    book.addHidden({ pid: 'a', id: 'h2' }, 1000, all);
+    let bs = bubblesOf(book.stacks[0]!);
+    expect(bs.length).toBe(1);
+    expect(bs[0]).toMatchObject({ key: 'dots:h1', text: SPEECH.dots, dots: true, born: 0, until: 1000 + SPEECH.lineMs });
+    book.add(msg('a', 'loud', 'zone', 'm3'), 2000, all);
+    bs = bubblesOf(book.stacks[0]!);
+    expect(bs.map((b) => b.text)).toEqual(['loud', SPEECH.dots]);
+    // the 4th line pushes h1 out: the run goes on (h2), so no poof and the dots bubble stays
+    book.add(msg('a', 'again', 'zone', 'm4'), 3000, all);
+    expect(book.drainPoofs()).toEqual([]);
+    bs = bubblesOf(book.stacks[0]!);
+    expect(bs.map((b) => b.text)).toEqual(['again', 'loud', SPEECH.dots]);
+    expect(bs[2]!.key).toBe('dots:h2');
+  });
+
+  it('caps how many speakers show at once; the least recently active give way', () => {
     const book = new SpeechBook();
     for (let i = 0; i < 8; i++) book.add(msg(`p${i}`, 'hi'), i, all);
-    expect(book.list.map((b) => b.pid)).toEqual(['p2', 'p3', 'p4', 'p5', 'p6', 'p7']);
+    expect(book.stacks.map((b) => b.pid)).toEqual(['p2', 'p3', 'p4', 'p5', 'p6', 'p7']);
     expect(SPEECH.maxBubbles).toBe(6);
     book.trim(SPEECH.maxBubblesLow);
-    expect(book.list.map((b) => b.pid)).toEqual(['p4', 'p5', 'p6', 'p7']);
+    expect(book.stacks.map((b) => b.pid)).toEqual(['p4', 'p5', 'p6', 'p7']);
     book.add(msg('q', 'hi'), 9, all, SPEECH.maxBubblesLow);
-    expect(book.list.length).toBe(4);
+    expect(book.stacks.length).toBe(4);
   });
 
-  it('your own bubble never gives way to newer ones', () => {
+  it('your own bubbles never give way to newer speakers', () => {
     const book = new SpeechBook();
     book.add(msg('me', 'mine'), 0, all, 3, 'me');
     for (let i = 0; i < 5; i++) book.add(msg(`p${i}`, 'hi'), i + 1, all, 3, 'me');
-    expect(book.list.map((b) => b.pid)).toEqual(['me', 'p3', 'p4']);
+    expect(book.stacks.map((b) => b.pid)).toEqual(['me', 'p3', 'p4']);
   });
 
-  it('expires after 5-7 s scaled with length, fading out at the end', () => {
-    expect(bubbleDurationMs('ok')).toBe(5050);
-    expect(bubbleDurationMs('')).toBe(SPEECH.minMs);
-    expect(bubbleDurationMs('x'.repeat(80))).toBe(SPEECH.maxMs);
-    expect(bubbleDurationMs('x'.repeat(500))).toBe(SPEECH.maxMs);
+  it('every line hangs for 5 s, fading out at the end', () => {
+    expect(SPEECH.lineMs).toBe(5000);
+    expect(bubbleDurationMs('ok')).toBe(5000);
+    expect(bubbleDurationMs('x'.repeat(500))).toBe(5000);
     const book = new SpeechBook();
     const b = book.add(msg('a', 'ok'), 0, all)!;
-    expect(b.until).toBe(5050);
+    expect(b.until).toBe(5000);
     expect(bubbleAlpha(b, 0)).toBe(0);
     expect(bubbleAlpha(b, 0, true)).toBe(1); // reduced motion: no fade in
     expect(bubbleAlpha(b, 1000)).toBe(1);
-    expect(bubbleAlpha(b, 5050 - SPEECH.fadeOutMs / 2)).toBeCloseTo(0.5);
-    expect(bubbleAlpha(b, 5050)).toBe(0);
-    expect(book.prune(5049, all)).toBe(1);
-    expect(book.prune(5050, all)).toBe(0);
+    expect(bubbleAlpha(b, 5000 - SPEECH.fadeOutMs / 2)).toBeCloseTo(0.5);
+    expect(bubbleAlpha(b, 5000)).toBe(0);
+    expect(book.prune(4999, all)).toBe(1);
+    expect(book.prune(5000, all)).toBe(0);
   });
 });
 
@@ -122,7 +155,7 @@ describe('text', () => {
 
   it('stores the wrapped text on the bubble', () => {
     const b = new SpeechBook().add(msg('a', 'the quick brown fox jumps over the lazy dog again and again'), 0, all)!;
-    expect(b.text.split('\n').length).toBeGreaterThan(1);
+    expect(b.text!.split('\n').length).toBeGreaterThan(1);
   });
 });
 

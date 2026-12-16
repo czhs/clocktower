@@ -293,7 +293,7 @@ describe('WEB-BUBBLE: chat speech-bubble text path', () => {
     const book = new SpeechBook();
     expect(book.add({ id: 'm1', fromPid: 'p1', text: 'psst', scope: 'storyteller' }, 0, () => true)).toBeNull();
     expect(book.add({ id: 'm2', fromPid: 'p2', text: 'hi', scope: 'zone' }, 0, () => false)).toBeNull(); // avatar not rendered
-    expect(book.list).toEqual([]);
+    expect(book.stacks).toEqual([]);
   });
 
   it('WEB-6: stacked combining marks (Zalgo) are capped in user text', () => {

@@ -11,7 +11,8 @@ lying, forming groups, going home at night, and the Storyteller physically visit
 ## Principles (in priority order when they conflict)
 
 1. **Voice is the core technology.** Walking into the square joins the big discussion; walking down a
-   street with someone starts a private chat; entering a house together is private; night = private
+   street with someone starts a private chat (outdoors, whispering — T — keeps voice and text to the people
+   right next to you; others only see that you are talking); entering a house together is private; night = private
    with the Storyteller. No menus, no channels, no LiveKit concepts exposed. Always show *who can hear
    me* and *am I muted*. Recover from mic/network/refresh problems gracefully and say what (if
    anything) the player must do. Dead players stay social.

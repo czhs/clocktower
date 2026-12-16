@@ -9,14 +9,16 @@ all browsers ──WebRTC (UDP/TURN)──▶ LiveKit Cloud (never via Funnel)
 ```
 
 - **hshi-u1** (Ubuntu 22.04, x86_64, 12 cores, 15 GiB) runs both environments as separate
-  `systemd --user` services with separate release dirs, env files, SQLite DBs and logs:
-  - `~/clocktower/releases/<sha>/` immutable builds; `~/clocktower/prod` → symlink to the tested release
-  - `~/clocktower/dev/` dev checkout (rebuilt freely; never touches prod)
-  - `~/clocktower/env/{dev,prod}.env` (chmod 600), `~/clocktower/data/{dev,prod}/clocktower.db`
-  - `~/clocktower/work/<agent>/` agent build/test sandboxes (see CLAUDE.md)
+  system units `clocktower-{prod,dev,tunnel}.service` (since 2026-10-15; user `clocktower`, sandboxed;
+  details in docs/deployment.md and docs/security.md) with separate release dirs, env files, SQLite DBs and logs:
+  - `/srv/clocktower/releases/<sha>/` immutable builds; `/srv/clocktower/prod` → symlink to the tested release
+  - `/srv/clocktower/dev/` dev build (rebuilt freely; never touches prod)
+  - `/srv/clocktower/env/{dev,prod}.env`, `/srv/clocktower/data/{dev,prod}/clocktower.db`
+  - `~/clocktower/work/<agent>/` agent build/test sandboxes of the admin account (see CLAUDE.md)
+  - the old `~/clocktower` + `systemd --user` layout is kept only for rollback (docs/deployment.md "Legacy")
 - One HTTP port per environment serves SPA, JSON API, SSE lobby directory and Colyseus WS.
 - Public ingress (decided 2026-10-15 with the user): **Cloudflare Tunnel** (`clocktower-tunnel`
-  systemd user unit, `~/.cloudflared/clocktower.yml`) routes only `clocktower.chrisshi.com` to
+  system unit, `/srv/clocktower/cloudflared/clocktower.yml`) routes only `clocktower.chrisshi.com` to
   127.0.0.1:3000. Chosen over Tailscale Funnel because the user's domain is already on Cloudflare
   DNS (stable branded URL, no Funnel bandwidth cap, no tailnet policy change). Funnel remains an
   optional fallback (needs tailnet policy approval). Client IPs for rate limiting come from
@@ -27,12 +29,12 @@ all browsers ──WebRTC (UDP/TURN)──▶ LiveKit Cloud (never via Funnel)
 | Package | Role |
 |---|---|
 | `@ct/protocol` | Zod schemas + DTO types for every HTTP route and C2S/S2C message; shared constants; layout helpers (collision, `locationAt`, `inSquare`). |
-| `@ct/rules` | Pure Trouble Brewing engine: setup tables, 22 characters, night order, nominations/votes, deaths, win checks, ST overrides; `projectForPlayer` / `projectForStoryteller`. No I/O. |
+| `@ct/rules` | Pure engine for every script (Trouble Brewing, Bad Moon Rising, Sects & Violets, Travellers, Fabled, homebrew): setup tables, per-script character hooks (`rolekit.ts`, `scripts/*`), night order, nominations/votes, exile, deaths, win checks, ST overrides; `projectForPlayer` / `projectForStoryteller`; Table mode stories (`tableStories.ts`). No I/O. |
 | `@ct/voice` | Pure acoustic-zone graph (zone per member from location+phase+visit), LiveKit room naming, grant/token helpers, quota math. |
 | `@ct/assets` | Handcrafted town layout (`TownLayout`), deterministic PNG generators, generated sprite sheets/tiles/maps. |
 | `@ct/db` | SQLite (WAL) + Drizzle schema/migrations; accounts, sessions, stats repositories. |
-| `apps/server` | Express + Colyseus 0.16. Services (auth, directory, stats, voice usage) and one `GameRoom` per lobby composed of Game/World/Voice modules (`apps/server/src/rooms/modules.ts`). |
-| `apps/client` | Vite + Preact UI shell + Phaser 3.90 town. |
+| `apps/server` | Express + Colyseus 0.16. Services (auth, directory, stats, voice usage) and one `GameRoom` per lobby composed of Game/World/Voice modules (`apps/server/src/rooms/modules.ts`); one `TableRoom` per Table-mode table (`apps/server/src/table/**`). |
+| `apps/client` | Vite + Preact UI shell; v3 3D town (three.js 0.170 + the vendored, read-only `v3/pixel3d` engine, `src/game3d/**`) at `/`, v2 Phaser 3.90 town at `/v2/`; Table mode (`src/ui/table`) at `/table/<code>`. |
 
 ## Identity & auth
 
@@ -117,6 +119,10 @@ visits player B (modulo timestamps).
   token is valid, so after revoking a private/announce room the coordinator sweeps that room
   (`listParticipants` every 15 s for 20 min) and removes anyone not currently authorised.
 - Dawn behaves like night for voice (players remain in their home zone until `day`).
+- Whispering (talk modes, 2026-12-15): outdoors by day, a whisperer's microphone may be subscribed to only by
+  the members within whisper range (LiveKit publisher subscription permissions, set by the whisperer's client
+  from the server's `talk:state.near`, enforced by the LiveKit server). Documented limit: a modified whisperer
+  client could open its own permissions (it only weakens its own privacy). A listener cannot override them.
 - `@ct/voice` has two entries: `.` (server: LiveKit server SDK, tokens) and `./shared`
   (browser-safe: zone math, attenuation curve, quota levels). The client imports only `./shared`.
 - Quota budget: participant-minutes = connected participants × minutes. 16 connected → 5,000/16 ≈
@@ -241,3 +247,61 @@ visits player B (modulo timestamps).
   - **HTTP:** `/api` gate (`moderation/gate.ts`) after `mutationGuard`: network blocks (sign-up, sign-in, lobby create, tickets), sign-up mode, maintenance (503 except sign-in/out, `/me`, `/admin`). `requireAccount` refuses suspended accounts (403 `suspended`). Admin API (`moderation/admin.ts`): `GET/POST /api/admin/ops`, `POST /api/admin/ops/revoke-all-sessions`, `POST /api/admin/lobbies/close-all`, `POST /api/admin/accounts/:id/{suspend,unsuspend,block-network}`, `GET/POST /api/admin/ip-blocks`, `POST /api/admin/ip-blocks/remove`, `GET /api/admin/reports`, `POST /api/admin/reports/:id/resolve`; `AdminAccountView.suspended?/networkKnown?`, `AdminOverview.ops?`. Env overrides: `OPS_SIGNUP_MODE`, `OPS_SIGNUP_CODE`, `OPS_MAINTENANCE`, `OPS_MAINTENANCE_MESSAGE`, `OPS_SESSIONS_NOT_BEFORE`.
   - **DB migration 6 `moderation`:** `account_suspensions`, `ip_blocks`, `account_ips` (last network key per account; never logged or sent to players), `ops_flags`, `reports`.
 - 2026-10-16 (v2.3, sec-ops — chat UX follow-up, additive): `ChatSendMsg.cid?` (`^[A-Za-z0-9_-]{1,16}$`), echoed as `ChatMessage.cid` ONLY in the sender's own copy (never to others, never in report context). `ServerErrorMsg.code` gains `'muted'` (every send while muted; error replies are rate-limited) and `'duplicate'` (same line within 5 s; at most one notice per 10 s). `chat:send` bucket burst 4 → 6 (2/s), and a `chat:send` `rate_limited` no longer counts toward the SEC-7 violation score. Settings registry: `apps/server/src/settings/**`, `GET/POST /api/admin/settings[/:id[/reset]]` (see docs/deployment.md "Security & limits settings").
+- 2026-10-21 (multi-script, PR #6, logged in the 2026-12-15 records refresh). All additive unless noted. Design: docs/scripts-and-characters.md, docs/homebrew.md.
+  - **`characters/*` (new):** one catalogue per pool (`tb`, `bmr`, `snv`, `travellers`, `fabled`, `homebrew`). `index.ts` merges them into `CHARACTER_IDS` / `CHARACTER_INFO` / `SCRIPT_INFO` and exports `CHARACTER_COUNT`. `ScriptId` / `SCRIPT_IDS` move to `characters/types.ts`; `SCRIPTS` aliases them, and `ScriptId` gains `'custom'`. The browser entry `client.ts` re-exports the full catalogue.
+  - **`lobby.ts`:**
+    - `LobbySettingsMsg.script?` (host, waiting room). Leaving Trouble Brewing clears the storyline.
+    - `LobbyRoomView.youAdmin?` (you may remove / mute / unban).
+    - `stRequests?` (ONLY in the seated Storyteller's own view: pids asking for the seat).
+    - `youRequestedSt?`.
+  - **`messages.ts`:**
+    - `lobby:claimStoryteller` now asks the seated Storyteller when the seat is taken.
+    - New `lobby:cancelStoryteller` and `lobby:answerStoryteller {pid, accept}` (seated Storyteller, waiting room).
+    - New `game:exileHand` (any seated player, alive or dead).
+    - Behaviour: `lobby:start` = the host, and a human game also needs its Storyteller seated.
+  - **`storyteller.ts`:**
+    - `random_setup {exclude?, drunkSeat?, drunkBelieves?}`. The Drunk is never drawn at random; the Storyteller places it or leaves it out.
+    - `deal_preset` / `deal_bag` gain `drunkSeat?`, required when the bag holds a Drunk.
+    - `resolve_step.character?` covers the Courtier, Gambler, Pit-Hag, Cerenovus and Philosopher.
+    - New commands: `set_traveller {seat, character|null, alignment?}`, `exile_call` / `exile_start` / `exile_hand` / `exile_tally` / `exile_cancel`, `set_demon_bluffs`.
+    - Character-list caps follow `CHARACTER_COUNT` (was 22).
+  - **`game.ts`:**
+    - Re-exports the catalogue (`CHARACTER_*`, `SCRIPT_INFO`, `TRAVELLER_IDS`, `FABLED_IDS`, `charactersOfScript`, `scriptOfCharacter`, `is*` helpers).
+    - `CharacterIdSchema = z.enum(CHARACTER_IDS)`.
+    - The public seat view gains `traveller?` and `exiled?`.
+    - New `ExileView {id, travellerSeat, status: pending|voting|tallied|cancelled, hands, votes, voteCount, threshold, exiled}`.
+    - The player view gains `exile?: ExileView | null`.
+    - New `ExileHandMsg {vote}`.
+  - **Storyteller view (`storyteller.ts`):** `travellers?: {seat, character, alignment}[]` (the secret alignment stays Storyteller only) and `exile?`.
+  - **Engine:** character behaviour moved from engine special cases into per-script hooks. The v2.1-v2.4 automatic-Storyteller rulings (Spy/Virgin, Recluse/Slayer) are ported into the Trouble Brewing hooks. Automatic games and storylines remain Trouble Brewing only.
+  - **Assets:** role icons for all 101 characters in `generated/roles/*.png` (`packages/assets/scripts/roles`).
+- 2026-12-10 (Table mode, clcos, 2026-12-08 to 12-10; logged in the 2026-12-15 records refresh). This is a new, separate surface; the game protocol is unchanged.
+  - **`table.ts` (new, zod-free types):** `TableScript`, `TablePlayerView`, `TableStView`, `TableSeatPublic`, `TableSeatSt`, `TableNote`, `TableView`, `CreateTableRequest`.
+  - **HTTP (signed-in accounts):**
+    - `POST /api/tables {script (tb|bmr|snv), playerCount 5..15, storyId ('random' | a preset | 'custom' + characters)}` returns `{code}`. The code is 4 consonants. It uses the `createLobby` rate limit, and over 200 open tables it returns 503.
+    - `POST /api/tables/:code/ticket` returns `{roomId, ticket, code}`, a single-use ticket for `lobbyId 'table:<CODE>'` with `Cache-Control: no-store`. The intent is `storyteller` for the account that opened the table, otherwise `player`.
+  - **Room `table`:**
+    - Identity = account. A newer connection replaces the older one (close 4100).
+    - Limits: `maxClients` 40; disposes after 45 min with nobody connected.
+    - C2S, validated by zod schemas inside `TableRoom.ts`: `claim {seat}`, `name {name}`, `unclaim`, `flip {up?}`, and `st {op: redeal | set_char | plan_random | unplan | add_player | place | bag_add | bag_remove | add_traveller | move | kick | dead | poison | note_add | note_set | note_del}` (Storyteller only).
+    - S2C: `table:view` (per member) and `table:error {message}`.
+  - **Secrecy:** a player's view carries public seat info (name, whether that seat's holder has looked, dead) plus ONLY their own character, after they flip. A Drunk / Lunatic sees `shown` (the believed character). The Storyteller's view carries everything, with opaque per-table member ids, never account ids. Poisoned and red-herring markers are Storyteller only.
+  - **Not covered (open):** the `/internal/active-games` deploy guard does not count tables. The room has no per-message rate limit or violation score. See docs/progress.md "State after v3.5".
+- 2026-12-15 (talk modes: normal / whispering, chat bubbles, talk outlines; local branch, not deployed).
+  - **Protocol:**
+    - `talkShared.ts` (zod-free, in the browser entry): `TALK {whisperRadiusTiles 3, whisperMarginPx 8, bubbleMs 5000, maxBubbles 3, speakingTtlMs 8000, speakingRefreshMs 3000}` and `whisperRadiusPx(tileSize)`.
+    - `talk.ts`: C2S `talk:mode {whisper}` (limit 6, 2/s) and `talk:speaking {on}` (limit 10, 3/s). S2C `talk:state {whisper, active, near[]}`, `talk:whisperers {talking[]}` and `chat:hidden {pid, id, at}`.
+    - `ChatMessage.whisper?: true`.
+  - **Server (`apps/server/src/talk`, one per GameRoom):**
+    - Whispering is in effect only outdoors and outside the night phases. Indoors and at night it is normal talk.
+    - While it is in effect, a chat line goes to the sender plus the members within 3 tiles, centre to centre. The range has an 8 px hysteresis. The line is marked `whisper: true`.
+    - Every other connected member who can see the sender (`SocialModule.canSee`, now on the interface) gets `chat:hidden`. It carries no text. A Storyteller's lines never produce `chat:hidden`.
+    - The audience is fixed when the line is sent. Walking into range later never reveals an earlier line.
+    - `talk:state` goes only to the member it describes. Its `near` list drives the voice permissions.
+    - `talk:whisperers` lists, to each viewer, the whisperers who are talking (the client reports `talk:speaking`). It lists only whisperers the viewer can see and is out of range of. It is recomputed every 80 ms.
+  - **Voice:** a whisperer's client sets LiveKit publisher subscription permissions to exactly `near` (nobody while waiting for the first list). The LiveKit server enforces them, so listeners out of range cannot subscribe to the whisperer's microphone. Speaking indicators count only subscribed tracks.
+  - **Client:**
+    - `apps/client/src/talk` holds `talkStore` (the choice persists in sessionStorage `ct.whisper` and is re-sent on every connect).
+    - Keys: T toggles whispering; Enter opens chat (T no longer does). The chat dock shows the Normal / Whispering chip.
+    - Bubbles (both renderers, `game/social/speech.ts`): one bubble per line for 5 s, up to 3 per speaker, newest at the bottom. A 4th line pops the topmost with the events-atlas poof. Unreadable lines show as a small "…" bubble.
+    - Talking outlines: green for everyone you hear, yourself included (dim green for your open mic while silent). Amber for a whisperer you can see but are out of range of.

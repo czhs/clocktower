@@ -15,6 +15,8 @@ export * from './storyteller.js';
 export * from './storylines.js'; // (v2.2, rules-storyteller) preset setups (zod-free)
 export * from './voice.js';
 export * from './chat.js';
+export * from './talk.js'; // (talk modes) normal / whispering
+export * from './talkShared.js'; // (talk modes) zod-free constants
 export * from './social.js';
 export * from './clock.js';
 export * from './story.js';

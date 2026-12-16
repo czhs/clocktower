@@ -1,3 +1,35 @@
+# Unreleased (on `main` after v3.5)
+
+Status: **not gated and no deploy recorded** (2026-12-15). Prod's last recorded release is v3.5. Contract details: docs/architecture.md change log (2026-10-21, 2026-12-10). State and open items: docs/progress.md "State after v3.5".
+
+## New
+- **More scripts** (PR #6, 2026-10-21):
+  - Bad Moon Rising, Sects & Violets, Travellers with exile votes, Fabled, and homebrew characters, chosen per lobby by the host.
+  - Character behaviour moved into per-script hooks (docs/scripts-and-characters.md, docs/homebrew.md).
+  - The Storyteller places the Drunk, never chance. The Storyteller can also replace the Demon's bluffs and make Travellers.
+  - A member can ask the seated Storyteller for their seat.
+  - Automatic games and storylines stay Trouble Brewing only.
+- **Rulebook Grimoire:** rules and every character, opening on the lobby's script. It is reached from the toolbar, the waiting room and the home screen. Every character also has its own 32×32 pixel-art icon. PR #17 fixed the rulebook text and kept light button backgrounds on the home screen.
+- **Table mode** (2026-12-08 to 12-10), for games played around a real table:
+  - **Opening a table:** the Storyteller opens one from the home screen or the Create lobby dialog. Players scan the full-screen QR, or type the 4-letter code at `/table/<CODE>`.
+  - **Players:** type their real name, claim a seat, and tap their face-down coin to see their character. They can turn it face down again.
+  - **Storyteller:** chooses the characters (preset, random or custom), sets any seat (including empty ones), moves and swaps seats, adds players without phones and Travellers, and changes the bag mid-game.
+  - **Grimoire:** notes, reminder tokens from a token bank, dead and poisoned markers, a full-screen "show a character" card and a night sheet.
+  - **Limits:** no town and no voice. Tables live in server memory and end on a restart.
+
+- **Talk modes** (2026-12-15, local branch):
+  - **Normal and Whispering:** T switches between them; Enter opens chat. A chip next to the chat button shows the mode.
+  - **Whispering outdoors by day:** only people within 3 steps hear your voice and read your lines. Your lines are marked "(whispered)". Everyone else who can see you sees a "…" bubble instead of the text. Indoors and at night, whispering is normal talk.
+  - **Chat bubbles:** each line is its own bubble for 5 seconds, up to 3 over a head. A newer line pushes the older ones up, and a 4th pops the topmost with a poof. A line is readable only by people who could read it when it was sent.
+  - **Talking outlines:** green for everyone you hear, yourself included. Amber for a whisperer you can see but are out of range of. Walking into range turns the outline green and you hear them at once.
+
+## Known issues (unreleased)
+- A deploy does not wait for open tables: `/internal/active-games` counts only game lobbies.
+- Table rooms have no per-message rate limit.
+- No e2e spec covers Table mode or the Rulebook.
+- Talk modes: whisper privacy relies on LiveKit publisher permissions and was not tried with real microphones on LiveKit. The Storyteller outdoors and out of range does not hear a whisper either. No e2e spec covers talk modes.
+- Everything in "Known issues (v3.5)" below still applies.
+
 # Clocktower Town v3.5
 
 Status: ****on prod since 2026-10-18 21:28 PDT** (tag `v3.5` = `a722b44`; deploy: docs/test-results.md "v3.5 deploy")** (https://clocktower.chrisshi.com, tag `v3.5` on `v3-game`). Gate and deploy: docs/test-results.md
