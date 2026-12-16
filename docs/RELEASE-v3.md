@@ -23,6 +23,8 @@ Status: **not gated and no deploy recorded** (2026-12-15). Prod's last recorded 
   - **Chat bubbles:** each line is its own bubble for 5 seconds, up to 3 over a head. You always see your own bubbles, also as the Storyteller. A newer line pushes the older ones up, and a 4th pops the topmost with a poof. A line is readable only by people who could read it when it was sent.
   - **Talking outlines:** green for everyone you hear, and for yourself whenever your mic is live. Amber for a whisperer you can see but are out of range of. Walking into range turns the outline green and you hear them at once.
 
+- **Local preview voice** (2026-12-16): `docker compose up` also starts a dev-mode LiveKit server on 127.0.0.1 (ports 7880, 7881/tcp, 7882/udp), and the app shares its network. Voice works in the local preview without any account. The `CT_LOCAL_LIVEKIT_*` variables still point it elsewhere.
+
 ## Known issues (unreleased)
 - A deploy does not wait for open tables: `/internal/active-games` counts only game lobbies.
 - Table rooms have no per-message rate limit.

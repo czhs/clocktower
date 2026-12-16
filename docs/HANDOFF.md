@@ -31,8 +31,9 @@ Live at https://clocktower.chrisshi.com (Cloudflare Tunnel → <host>:3000).
    `~/clocktower/work/<your-name>/`, installs deps, runs in a resource-capped scope). Host details (SSH alias etc.) are in the
    gitignored `ops.local.env` / `CLAUDE.local.md` — never in tracked files (public repo).
    Contributors without host access (no `ops.local.env`) cannot use `remote.sh` or the deploy scripts:
-   use the local preview in `README.md` (Docker on :3002, or Node 24 + pnpm 10.34.7), never bind 3000/3001,
-   and leave deploys to the host owner.
+   use the local preview in `README.md` (Docker on :3002, or Node 24 + pnpm 10.34.7), never bind 3000/3001.
+   The Docker preview also starts a dev-mode LiveKit (127.0.0.1:7880-7882), so voice works locally.
+   Leave deploys to the host owner.
 2. **Ports:** 3000 = prod, 3001 = dev — never bind them. Use your range from `CLAUDE.md`; always
    `127.0.0.1`.
 3. **One browser at a time on the host.** Any Playwright / headless-Chromium run must hold the host
