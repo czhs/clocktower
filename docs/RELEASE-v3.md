@@ -20,8 +20,8 @@ Status: **not gated and no deploy recorded** (2026-12-15). Prod's last recorded 
 - **Talk modes** (2026-12-15, local branch):
   - **Normal and Whispering:** T switches between them; Enter opens chat. A chip next to the chat button shows the mode.
   - **Whispering outdoors by day:** only people within 3 steps hear your voice and read your lines. Your lines are marked "(whispered)". Everyone else who can see you sees a "…" bubble instead of the text. Indoors and at night, whispering is normal talk.
-  - **Chat bubbles:** each line is its own bubble for 5 seconds, up to 3 over a head. A newer line pushes the older ones up, and a 4th pops the topmost with a poof. A line is readable only by people who could read it when it was sent.
-  - **Talking outlines:** green for everyone you hear, yourself included. Amber for a whisperer you can see but are out of range of. Walking into range turns the outline green and you hear them at once.
+  - **Chat bubbles:** each line is its own bubble for 5 seconds, up to 3 over a head. You always see your own bubbles, also as the Storyteller. A newer line pushes the older ones up, and a 4th pops the topmost with a poof. A line is readable only by people who could read it when it was sent.
+  - **Talking outlines:** green for everyone you hear, and for yourself whenever your mic is live. Amber for a whisperer you can see but are out of range of. Walking into range turns the outline green and you hear them at once.
 
 ## Known issues (unreleased)
 - A deploy does not wait for open tables: `/internal/active-games` counts only game lobbies.

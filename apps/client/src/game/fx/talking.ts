@@ -6,7 +6,7 @@
 // anyone hidden), so it can never reveal a position or presence the town doesn't already show.
 //
 //   - the speaking character gets a crisp 1-px OUTLINE hugging its silhouette (talk modes: green for
-//     everyone you hear, yourself included — dim green while your mic transmits and you're silent; amber
+//     everyone you hear, and yourself whenever your mic transmits; amber
 //     for a whisperer you can see but are out of range of: talkStore.whisperTalking, no glyph for them)
 //   - a small 3-bar sound-wave glyph beside the name label
 //   Outline depth is a player setting (Settings → "Talking outlines", ./talkingPref.ts):
@@ -64,7 +64,6 @@ export function outlineDepth(mode: TalkOutlineMode, spriteDepth: number): number
 }
 const DEPTH_GLYPH = 5190;
 const COLOR_TALK = 0x9fe38a; // green: you hear them (TownGame3d RIM_TALK)
-const COLOR_SELF_IDLE = 0x5d8a52; // dim green: your open mic while you're silent
 const COLOR_WHISPER = 0xffd24a; // amber: a whisperer you see but can't hear
 const COLOR_EDGE = 0x0b0812; // label stroke
 const PULSE_MS = 900;
@@ -301,7 +300,7 @@ export function createTalkingLayer(scene: Phaser.Scene, ctx: TalkingCtx): Talkin
     const keep = new Set<string>();
     const glyphs: { a: TalkingAnchor; color: number }[] = [];
     let key = `${step}`;
-    const add = (pid: string, self: boolean, talk: boolean, color = self && !talk ? COLOR_SELF_IDLE : COLOR_TALK) => {
+    const add = (pid: string, _self: boolean, talk: boolean, color = COLOR_TALK) => {
       const spr = ctx.spriteOf(pid);
       if (!spr || !spr.visible) return;
       if (outline(pid, spr, color, 1)) keep.add(pid);

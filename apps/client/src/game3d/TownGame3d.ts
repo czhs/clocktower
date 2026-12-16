@@ -91,13 +91,11 @@ export const SPRITE_GATE_MAX_MS = 20_000;
 /** The vote frame re-measures the HUD once this long after vote entry (ms). */
 const VOTE_KEEP_SETTLE_MS = 700;
 /**
- * The talking rim colours (game/fx/talking.ts COLOR_TALK / COLOR_SELF_IDLE / COLOR_WHISPER), talk modes: green for
- * everyone you hear talking (yourself included), a dim green for your own open mic while you are silent, and amber
- * for a whisperer you can see but are out of range of.
+ * The talking rim colours (game/fx/talking.ts COLOR_TALK / COLOR_WHISPER), talk modes: green for everyone you hear
+ * talking and for yourself whenever your mic is live, amber for a whisperer you can see but are out of range of.
  */
 export const RIM_TALK = '#9fe38a';
 export const RIM_SELF = RIM_TALK;
-export const RIM_SELF_IDLE = '#5d8a52';
 export const RIM_WHISPER = '#ffd24a';
 
 /** One drawn scene (one Engine): everything a rebuild throws away. */
@@ -121,7 +119,7 @@ const storage = (): Storage | null => {
 
 /**
  * The talking set of a voice presence: the speakers (green), yourself while transmitting (v2 fx/talking.ts draws your
- * own outline then too; dim while silent), and the whisperers you can see but not hear (amber; `talk:whisperers`).
+ * own outline then too, green like a speaker), and the whisperers you can see but not hear (amber; `talk:whisperers`).
  * pid -> rim colour.
  */
 export function talkingRims(
@@ -133,7 +131,7 @@ export function talkingRims(
   const self = myPid ?? p.selfPid;
   for (const pid of whisperTalking) if (pid !== self) out.set(pid, RIM_WHISPER);
   for (const pid of p.speaking) out.set(pid, pid === self ? RIM_SELF : RIM_TALK);
-  if (self && p.selfTransmitting && !out.has(self)) out.set(self, RIM_SELF_IDLE);
+  if (self && p.selfTransmitting) out.set(self, RIM_SELF);
   return out;
 }
 

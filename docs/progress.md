@@ -249,11 +249,12 @@ This entry was written from the git history and the code. Nothing was built, tes
 4. **Talk modes** (2026-12-15, on the user's local branch, uncommitted and not deployed):
    - **Modes:** Normal and Whispering. T toggles; Enter opens chat. The chat dock shows the chip.
    - **Whispering:** outdoors by day, only members within 3 tiles read the line (`whisper: true`, "(whispered)") and may subscribe to the mic (LiveKit publisher permissions from `talk:state.near`). Others who see the speaker get a text-free `chat:hidden`, shown as a "…" bubble. Indoors and at night it is normal talk.
-   - **Bubbles:** one per line, 5 s each, up to 3 per speaker, newest lowest. A 4th line pops the topmost with a poof.
-   - **Outlines:** green = heard (yourself included), amber = a whisperer you see but cannot hear (server `talk:whisperers`).
+   - **Bubbles:** one per line (you always see your own, also as Storyteller), 5 s each, up to 3 per speaker, newest lowest. A 4th line pops the topmost with a poof.
+   - **Outlines:** green = heard, and yourself whenever your mic is live, amber = a whisperer you see but cannot hear (server `talk:whisperers`).
    - **Code:** `apps/server/src/talk`, `apps/client/src/talk`, `packages/protocol/src/talk{,Shared}.ts`. Contract: docs/architecture.md change log, 2026-12-15.
-   - **Tests run (on the editing machine, Node 24, not on the host):** `pnpm -r run typecheck` passes. Full `pnpm test`: 2327 pass and 15 skipped. One failure predates this work: `tests/security/repo-hygiene.test.ts` "host docs carry no host recon" (a GPU model name in this file, line ~305; it fails on HEAD too). New tests: `apps/server/test/talk.test.ts`. Updated tests: `apps/client/test/{speech.bubbles,chat.logic}.test.ts`, `apps/client/test/game3d/overlay.layer.test.ts`, `tests/security/web-client.test.ts`.
-   - **Not done:** an e2e spec, and a try with real microphones on LiveKit (whisper permissions untested against a live SFU).
+   - **Tests run (on the editing machine, Node 24, not on the host):** `pnpm -r run typecheck` passes. Full `pnpm test`: 2330 pass and 15 skipped (after the own-bubble / self-outline follow-up). One failure predates this work: `tests/security/repo-hygiene.test.ts` "host docs carry no host recon" (a GPU model name in this file, line ~305; it fails on HEAD too). New tests: `apps/server/test/talk.test.ts`. Updated tests: `apps/client/test/{speech.bubbles,chat.logic}.test.ts`, `apps/client/test/game3d/overlay.layer.test.ts`, `tests/security/web-client.test.ts`.
+   - **Voice check (2026-12-16, local preview with the dev-mode LiveKit that `compose.yaml` now starts):** two headless Chrome clients with a fake tone microphone, outdoors. Both join "Town square" and hear each other. With whispering on and the other person 16 px away, the panel shows "Heard by" them and they still hear the whisperer. With the other person about 66 px away (out of range), LiveKit logs "revoking subscription" for them.
+   - **Not done:** an e2e spec, and a try with real microphones.
 
 **Tests added since v3.5 (none recorded as run in docs/test-results.md)**
 - `apps/server/test/scripts.deal.test.ts`

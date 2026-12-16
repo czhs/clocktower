@@ -5,7 +5,8 @@
 // in-game chat only to the sender's acoustic zone, exactly like voice) is also shown as a small
 // bubble over the sender's avatar — but only when that avatar is one we are rendering right now.
 // Nothing here creates an avatar, reveals a position or sends anything: a message from someone we
-// cannot see stays in the chat panel only. 'storyteller' / 'system' messages never bubble.
+// cannot see stays in the chat panel only. 'storyteller' / 'system' messages never bubble for others; your own
+// lines always bubble for you (the Storyteller's own in-town lines too).
 import { TALK, type ChatMessage } from '@ct/protocol';
 
 export const SPEECH = {
@@ -169,9 +170,13 @@ export class SpeechBook {
   /** Bubbles pushed out since the renderer last drained this list. */
   readonly poofs: SpeechPoof[] = [];
 
-  /** A readable line (chat:message). */
+  /**
+   * A readable line (chat:message). `keep` is this client's own pid: your own lines always bubble for you, the
+   * Storyteller's included (their in-town lines carry scope 'storyteller'; for everyone else those stay panel-only).
+   */
   add(m: Pick<ChatMessage, 'id' | 'fromPid' | 'text' | 'scope'>, now: number, visible: (pid: string) => boolean, cap: number = SPEECH.maxBubbles, keep: string | null = null): SpeechLine | null {
-    if (!bubbleScope(m) || !visible(m.fromPid)) return null;
+    const own = !!keep && m.fromPid === keep && m.scope === 'storyteller';
+    if ((!bubbleScope(m) && !own) || !m.fromPid || !visible(m.fromPid)) return null;
     const one = bubbleText(m.text);
     if (!one) return null;
     return this.push(m.fromPid, { id: m.id, text: wrapLines(one).join('\n'), born: now, until: now + SPEECH.lineMs }, now, cap, keep);

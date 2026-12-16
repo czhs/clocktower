@@ -1,19 +1,33 @@
 # Local preview only. Code is built into the image; rebuild after editing with:
 #   docker compose up --build -d
+#
+# Voice: a local LiveKit server in dev mode (key `devkey`, secret `secret`) runs next to the app, so voice works
+# out of the box at http://localhost:3002 (browsers allow the microphone on localhost). The app shares the
+# LiveKit container's network, so `ws://localhost:7880` reaches LiveKit both from the browser and from the app.
+# To use another LiveKit (e.g. a Cloud project), set CT_LOCAL_LIVEKIT_URL / _API_KEY / _API_SECRET.
 services:
+  livekit:
+    image: livekit/livekit-server:latest
+    command: ["--dev", "--bind", "0.0.0.0", "--node-ip", "127.0.0.1"]
+    ports:
+      - "127.0.0.1:${CT_LOCAL_PORT:-3002}:3000" # the app (shares this network namespace)
+      - "127.0.0.1:7880:7880" # LiveKit signalling
+      - "127.0.0.1:7881:7881" # LiveKit RTC over TCP
+      - "127.0.0.1:7882:7882/udp" # LiveKit RTC over UDP
   app:
     build: .
     init: true
-    ports:
-      - "127.0.0.1:${CT_LOCAL_PORT:-3002}:3000"
+    network_mode: "service:livekit"
+    depends_on:
+      - livekit
     environment:
       APP_ENV: development
       APP_PUBLIC_ORIGIN: "http://localhost:${CT_LOCAL_PORT:-3002}"
       COOKIE_SECURE: "false"
       DATABASE_URL: file:./data/local/clocktower.db
-      LIVEKIT_URL: "${CT_LOCAL_LIVEKIT_URL:-}"
-      LIVEKIT_API_KEY: "${CT_LOCAL_LIVEKIT_API_KEY:-}"
-      LIVEKIT_API_SECRET: "${CT_LOCAL_LIVEKIT_API_SECRET:-}"
+      LIVEKIT_URL: "${CT_LOCAL_LIVEKIT_URL:-ws://localhost:7880}"
+      LIVEKIT_API_KEY: "${CT_LOCAL_LIVEKIT_API_KEY:-devkey}"
+      LIVEKIT_API_SECRET: "${CT_LOCAL_LIVEKIT_API_SECRET:-secret}"
       LIVEKIT_ROOM_PREFIX: local
       CT_VERSION: local-preview
     volumes:

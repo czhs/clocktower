@@ -303,5 +303,5 @@ visits player B (modulo timestamps).
   - **Client:**
     - `apps/client/src/talk` holds `talkStore` (the choice persists in sessionStorage `ct.whisper` and is re-sent on every connect).
     - Keys: T toggles whispering; Enter opens chat (T no longer does). The chat dock shows the Normal / Whispering chip.
-    - Bubbles (both renderers, `game/social/speech.ts`): one bubble per line for 5 s, up to 3 per speaker, newest at the bottom. A 4th line pops the topmost with the events-atlas poof. Unreadable lines show as a small "…" bubble.
-    - Talking outlines: green for everyone you hear, yourself included (dim green for your open mic while silent). Amber for a whisperer you can see but are out of range of.
+    - Bubbles (both renderers, `game/social/speech.ts`): one bubble per line for 5 s, up to 3 per speaker (your own lines always bubble for you, the Storyteller's too), newest at the bottom. A 4th line pops the topmost with the events-atlas poof. Unreadable lines show as a small "…" bubble.
+    - Talking outlines: green for everyone you hear and for yourself whenever your mic is live. Amber for a whisperer you can see but are out of range of.

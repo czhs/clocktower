@@ -35,9 +35,10 @@ it does not deploy to or connect to the shared game server.
 If port 3002 is occupied, run `CT_LOCAL_PORT=3003 docker compose up --build -d` and open
 http://localhost:3003. Keep that variable when running subsequent Compose commands.
 
-Text chat and all gameplay work without voice credentials. For optional LiveKit voice, provide
-`CT_LOCAL_LIVEKIT_URL`, `CT_LOCAL_LIVEKIT_API_KEY`, and `CT_LOCAL_LIVEKIT_API_SECRET` to Compose,
-using a development project. Rooms use the `local` prefix. Local HTTP on `localhost` supports mic
+Voice works out of the box: Compose also starts a local LiveKit server in dev mode (ports 7880,
+7881/tcp and 7882/udp on 127.0.0.1; key `devkey`, secret `secret`), and the app shares its network.
+To use another LiveKit instead (e.g. a Cloud development project), provide `CT_LOCAL_LIVEKIT_URL`,
+`CT_LOCAL_LIVEKIT_API_KEY`, and `CT_LOCAL_LIVEKIT_API_SECRET` to Compose. Rooms use the `local` prefix. Local HTTP on `localhost` supports mic
 permission; opening the app on a phone over a LAN address requires separate networking/HTTPS setup.
 
 ## Without Docker
@@ -67,7 +68,7 @@ npm exec --yes --package=node@24 --package=pnpm@10.34.7 -- pnpm preview:local
 - Chat shows as speech bubbles over the speaker: each line is its own bubble for 5 s, up to 3 per
   person (a 4th pops the topmost). Press T to whisper: outdoors by day only people within 3 steps hear
   and read you, and others see "…". Indoors and at night it is normal talk. Enter opens chat.
-- Talking outlines: green for everyone you hear (yourself included), amber for a whisperer you can
+- Talking outlines: green for everyone you hear and for yourself while your mic is live, amber for a whisperer you can
   see but are out of range of.
 - Voice and text stay within the current area in every phase, including the waiting room and
   after a game: the square, or the cottage you are in. There is no direct-message inbox.

@@ -36,6 +36,14 @@ describe('scoping', () => {
     expect(book.stacks[0]!.pid).toBe('b');
   });
 
+  it('your own lines always bubble for you, the Storyteller\'s in-town lines too (others: panel only)', () => {
+    const book = new SpeechBook();
+    expect(book.add(msg('st', 'gather round', 'storyteller'), 0, all, SPEECH.maxBubbles, 'st')?.text).toBe('gather round');
+    expect(book.add(msg('st', 'gather round', 'storyteller'), 0, all, SPEECH.maxBubbles, 'me')).toBeNull();
+    expect(book.add(msg(null, 'Alice joined', 'system'), 0, all, SPEECH.maxBubbles, 'st')).toBeNull();
+    expect(book.add(msg('me', 'mine'), 0, all, SPEECH.maxBubbles, 'me')?.text).toBe('mine');
+  });
+
   it('ignores blank messages', () => {
     expect(new SpeechBook().add(msg('a', '   \n\t '), 0, all)).toBeNull();
   });
@@ -191,5 +199,16 @@ describe('stacking', () => {
     b[1]!.lift = 7;
     stackBubbles(b, 1);
     expect(b[1]!.lift).toBe(7);
+  });
+});
+
+describe('talking rims (talk modes)', async () => {
+  const { talkingRims, RIM_TALK, RIM_WHISPER } = await import('../src/game3d/TownGame3d');
+  it('green for speakers and for yourself whenever your mic is live; amber for unheard whisperers', () => {
+    const r = talkingRims({ speaking: ['b'], selfPid: 'me', selfTransmitting: true }, 'me', ['w', 'b', 'me']);
+    expect(r.get('me')).toBe(RIM_TALK);
+    expect(r.get('b')).toBe(RIM_TALK);
+    expect(r.get('w')).toBe(RIM_WHISPER);
+    expect(talkingRims({ speaking: [], selfPid: 'me', selfTransmitting: false }, 'me').size).toBe(0);
   });
 });
