@@ -153,6 +153,9 @@ export class RoomConnection {
       'notebook:data',
       'notebook:unavailable',
       'chat:message',
+      'chat:hidden', // (talk modes)
+      'talk:state',
+      'talk:whisperers',
       'announcement',
       'sound',
       'voice:grant',

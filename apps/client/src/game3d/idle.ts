@@ -43,7 +43,7 @@ export function createIdleSignal(o: { conn: RoomConnection; core: Pick<Core3d, '
   if (on) {
     const c = o.conn;
     offs.push(c.lobbyView.subscribe(waker('lobby')), c.gameView.subscribe(waker('game')), c.chat.subscribe(waker('chat')));
-    for (const ev of ['chat:message', 'world:teleport', 'sound'] as const) offs.push(c.events.on(ev, waker(ev)));
+    for (const ev of ['chat:message', 'chat:hidden', 'talk:whisperers', 'world:teleport', 'sound'] as const) offs.push(c.events.on(ev, waker(ev)));
     offs.push(o.core.on('placed', waker('placed')), o.core.on('poof', waker('poof')), o.core.on('door', waker('door')));
     offs.push(voicePresence.subscribe(waker('voice')));
     if (typeof window !== 'undefined') {

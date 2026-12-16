@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-10-15 (lead)_
+_Last updated: 2026-12-15 (records refresh; newest entry: "State after v3.5" in "v3 status", just above the v3.5 handoff)_
 
 ## Environment facts (verified 2026-10-14)
 
@@ -212,7 +212,71 @@ v2; v3.0 is on the dev service, see "v3 handoff" below.)
   WP3 soft-layer fade behind thatched cottages, WP4 bubble details); pixel3d-side requests are collected in
   INTEGRATION.md §9.2.
 
-### v3 handoff (2026-10-18 night, after the v3.5 release — PROJECT PAUSED BY THE USER; RESUME FROM HERE ALONE)
+### State after v3.5 (2026-12-15, records refresh): read this first, then the v3.5 handoff below
+
+This entry was written from the git history and the code. Nothing was built, tested or deployed for it.
+
+**Branches and prod**
+- **Branch:** work happens on `main`, which tracks `origin/main` (HEAD `d2bb1df` at the time of writing). The `v3-game` branch named below is gone locally.
+- **How changes land:** collaborators open pull requests on GitHub. PR #6 is by Ninaad and PR #17 is by JacenL. Table mode was committed straight to `main`.
+  - Ground rule 7 in HANDOFF ("never pull from GitHub") was written for the solo agent swarm.
+  - Collaborator PRs are now the normal way in. Review each PR as text before running it on the host (CLAUDE.md).
+- **Prod:** the last recorded deploy is v3.5 (`a722b44`, 2026-10-18). There is no record of a deploy since.
+  - `/internal/version` on the host shows what is live.
+  - Rollback stays `scripts/deploy-hshi-u1.sh prod 7f54da0` (v3.4) or the v3.5 sha.
+
+**What landed after v3.5** (no release number yet; see docs/RELEASE-v3.md "Unreleased")
+1. **Multi-script games and the rulebook** (PR #6, merged 2026-10-21):
+   - **Scripts:** Bad Moon Rising, Sects & Violets, Travellers (exile votes), Fabled and homebrew, on a per-script character registry.
+     - The catalogue is in `packages/protocol/src/characters/*`.
+     - The hooks are in `packages/rules/src/scripts/*`, with the contract in `rolekit.ts`.
+     - Design notes: docs/scripts-and-characters.md and docs/homebrew.md.
+   - **Lobby:** the host picks the script in the waiting room. A member may ask the seated Storyteller for their seat (`lobby:cancelStoryteller` / `lobby:answerStoryteller`).
+   - **Storyteller commands:** Traveller and exile commands, `set_demon_bluffs`, and a chosen Drunk seat for random, preset and bag deals.
+   - **Rulebook Grimoire:** `apps/client/src/ui/rulebook`.
+   - **Role icons:** 32×32 icons for all 101 characters in `packages/assets/generated/roles`.
+   - **Limits:** automatic games and storylines stay Trouble Brewing only.
+   - **Contract entries:** docs/architecture.md change log, 2026-10-21.
+2. **Table mode**, an in-person companion (clcos, 2026-12-08 to 12-10):
+   - **Client:** `/table/<CODE>` (`/table/new` creates one), in `apps/client/src/ui/table/TableRoute.tsx` as a lazy chunk.
+   - **Server:** `apps/server/src/table/**` holds the Colyseus room `table`, `POST /api/tables`, `POST /api/tables/:code/ticket`, and the in-memory code registry.
+   - **Shared code:** types in `packages/protocol/src/table.ts`; stories and deals in `packages/rules/src/tableStories.ts`.
+   - **Players:** join with a 4-letter code or QR, type their real name, claim a seat, and flip a face-down coin. A Drunk or Lunatic sees their believed character.
+   - **Storyteller:** sets the table (characters, any seat, move or swap, random planning), adds phone-less players and Travellers, and manages the bag mid-game. The grimoire has notes, reminder tokens, dead and poisoned markers, a full-screen character card and a story list.
+   - **Secrecy:** players get only their own coin, after they flip it. The Storyteller view carries opaque per-table ids, never account ids.
+   - **Contract entries:** docs/architecture.md change log, 2026-12-10.
+3. **Rulebook text and home-screen button fix** (PR #17, 2026-12-10).
+4. **Talk modes** (2026-12-15, on the user's local branch, uncommitted and not deployed):
+   - **Modes:** Normal and Whispering. T toggles; Enter opens chat. The chat dock shows the chip.
+   - **Whispering:** outdoors by day, only members within 3 tiles read the line (`whisper: true`, "(whispered)") and may subscribe to the mic (LiveKit publisher permissions from `talk:state.near`). Others who see the speaker get a text-free `chat:hidden`, shown as a "…" bubble. Indoors and at night it is normal talk.
+   - **Bubbles:** one per line (you always see your own, also as Storyteller), 5 s each, up to 3 per speaker, newest lowest. A 4th line pops the topmost with a poof.
+   - **Outlines:** green = heard, and yourself whenever your mic is live, amber = a whisperer you see but cannot hear (server `talk:whisperers`).
+   - **Code:** `apps/server/src/talk`, `apps/client/src/talk`, `packages/protocol/src/talk{,Shared}.ts`. Contract: docs/architecture.md change log, 2026-12-15.
+   - **Tests run (on the editing machine, Node 24, not on the host):** `pnpm -r run typecheck` passes. Full `pnpm test`: 2330 pass and 15 skipped (after the own-bubble / self-outline follow-up). One failure predates this work: `tests/security/repo-hygiene.test.ts` "host docs carry no host recon" (a GPU model name in this file, line ~305; it fails on HEAD too). New tests: `apps/server/test/talk.test.ts`. Updated tests: `apps/client/test/{speech.bubbles,chat.logic}.test.ts`, `apps/client/test/game3d/overlay.layer.test.ts`, `tests/security/web-client.test.ts`.
+   - **Voice check (2026-12-16, local preview with the dev-mode LiveKit that `compose.yaml` now starts):** two headless Chrome clients with a fake tone microphone, outdoors. Both join "Town square" and hear each other. With whispering on and the other person 16 px away, the panel shows "Heard by" them and they still hear the whisperer. With the other person about 66 px away (out of range), LiveKit logs "revoking subscription" for them.
+   - **Not done:** an e2e spec, and a try with real microphones.
+
+**Tests added since v3.5 (none recorded as run in docs/test-results.md)**
+- `apps/server/test/scripts.deal.test.ts`
+- `apps/client/test/{rulebook,infoEdit}.test.ts`
+- `packages/assets/test/roleIcons.test.ts`
+- `packages/rules/test/tableStories.test.ts`
+- `tests/integration/table.test.ts`
+
+There is no e2e spec for Table mode or the Rulebook. The next step is the full gate (docs/test-results.md "v3.5 release gate", plus the files above). Record what you run.
+
+**New open items (found while reading the code, 2026-12-15; not fixed)**
+- **Deploy guard misses tables.** `/internal/active-games` counts only game lobbies (`app.ts` `activeGames`). A prod deploy or restart silently ends every open table, because tables live only in memory (`table/registry.ts`, `TableRoom`).
+- **No rate limits in `TableRoom`.** Unlike `GameRoom`, it has no per-message limiter and no SEC-7 violation score. Every message, including rejected ones, re-sends a full view to every member (`broadcastViews` after each message).
+  - This is a performance and abuse gap for up to 40 clients per table.
+  - Table limits: 200 tables per process, 40 clients per room, 200 notes, disposal after 45 min with nobody connected.
+- **Table messages are validated in the wrong place.** Their zod schemas are in `TableRoom.ts`, not in the `@ct/protocol` `C2S` map that CLAUDE.md's conventions call for. `table.ts` holds the types only.
+- **Ownership gaps.** CLAUDE.md's ownership table has no row for `ui/table/**`, `server/src/table/**`, `ui/rulebook/**` or `rules/src/scripts/**`.
+- **Stale handoff branches.** The v3.5 handoff below still names `v3-game`, parked branches and `origin/v3-dev`. Check `git branch -a` before relying on them; only `main` exists locally now.
+
+**Carried over, still open:** everything in the v3.5 handoff's "Open known issues" and its "v4 list". No commit after v3.5 addresses them.
+
+### v3 handoff (2026-10-18 night, after the v3.5 release — PROJECT PAUSED BY THE USER; history; current state is the entry above)
 
 The user paused the project after v3.5. This entry is written so a fresh session can resume from it without any
 other context. Read, in order: CLAUDE.md (rules, ownership, where things run), the gitignored CLAUDE.local.md (host /

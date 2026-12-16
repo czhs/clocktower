@@ -31,6 +31,7 @@ import { CULL_INITIAL, cullStep, LOSS_WINDOW_EMPTY, lossStep, RED_LOSS_THRESHOLD
 import { SpeakingHold } from './speaking';
 import { attachMousePtt } from './ptt';
 import { DeviceWatch } from './deviceWatch';
+import { talkStore } from '../talk';
 import { keyLabel, voiceActivity, voicePresence, type LinkState, type VoiceClientState, type VoiceDebugInfo, type VoiceHost, type VoiceParticipantView } from './VoiceClient';
 
 const GAIN_TICK_MS = 50;
@@ -67,6 +68,13 @@ export class VoiceEngine {
   private quality = new Map<string, ConnectionQuality>();
   private container: HTMLDivElement | null = null;
   private offs: (() => void)[] = [];
+  /**
+   * Talk modes (whispering outdoors): the identities allowed to subscribe to my microphone, or null = everyone
+   * in the zone room. Enforced by the LiveKit server (publisher subscription permissions); `whisperKey` is the
+   * last applied value ('' = not applied on this room yet).
+   */
+  private whisperAllow: ReadonlySet<string> | null = null;
+  private whisperKey = '';
   private gainTimer: ReturnType<typeof setInterval> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private lossTimer: ReturnType<typeof setInterval> | null = null;
@@ -128,6 +136,9 @@ export class VoiceEngine {
     // sleep/wake: handled by DeviceWatch (devicechange, visibility, AudioContext watchdog).
     this.devices = this.makeDeviceWatch();
     this.offs.push(() => this.devices.dispose());
+    // Whispering: restrict who may subscribe to my mic to the server's in-range list (talk:state.near).
+    this.offs.push(talkStore.subscribe(() => this.applyWhisper()));
+    this.offs.push(localPlayer.subscribe(() => this.applyWhisper()));
     // Push-to-talk on a mouse button (middle / back / forward) + release on a hidden tab.
     this.offs.push(
       attachMousePtt({
@@ -714,6 +725,8 @@ export class VoiceEngine {
         await room.disconnect(false).catch(() => undefined);
         return;
       }
+      this.whisperKey = ''; // a new room: permissions start open, apply ours before publishing
+      this.applyWhisper();
       if (this.reconnectAttempt > 1) this.notify('Voice reconnected.');
       this.reconnectAttempt = 0;
       this.patch({ link: 'connected', lastError: null });
@@ -888,13 +901,41 @@ export class VoiceEngine {
     if (prev.anyoneSpeaking !== anyoneSpeaking || Math.abs(prev.level - r) >= 0.01) voiceActivity.set({ anyoneSpeaking, level: r });
   }
 
-  /** Who hears me: everyone in my room; in the street only those near enough (with hysteresis). */
+  /**
+   * Talk modes: while whispering is in effect (or just switched on outdoors and waiting for the server's list),
+   * only the members in whisper range may subscribe to my microphone; nobody until the list arrives. The LiveKit
+   * server enforces publisher permissions, so a listener's client cannot override them.
+   */
+  private applyWhisper() {
+    const t = talkStore.get();
+    const outdoors = localPlayer.get().location === 'outdoors';
+    const restricted = t.whisper && (t.active || (t.pending && outdoors));
+    const allow = restricted ? new Set(t.active ? t.near : []) : null;
+    this.whisperAllow = allow;
+    const room = this.zoneRoom;
+    if (!room || room.state !== ConnectionState.Connected) return;
+    const key = allow === null ? '*' : `=${[...allow].sort().join(',')}`;
+    if (key === this.whisperKey) return;
+    this.whisperKey = key;
+    try {
+      room.localParticipant.setTrackSubscriptionPermissions(
+        allow === null,
+        [...(allow ?? [])].map((participantIdentity) => ({ participantIdentity, allowAll: true })),
+      );
+    } catch {
+      this.whisperKey = ''; // try again on the next change
+    }
+    this.refreshParticipants(true);
+  }
+
+  /** Who hears me: everyone in my room; in the street only those near enough (with hysteresis); whispering: in range only. */
   private computeHeardBy(): string[] {
     const s = this.state.get();
     const out: string[] = [];
     const room = this.zoneRoom;
     if (room && room.state === ConnectionState.Connected) {
       for (const p of room.remoteParticipants.values()) {
+        if (this.whisperAllow && !this.whisperAllow.has(p.identity)) continue;
         if (s.mode !== 'proximity') {
           out.push(p.identity);
           continue;
@@ -925,11 +966,14 @@ export class VoiceEngine {
     /** Unrounded gains for the in-world speaking rings. */
     const rawGain = new Map<string, number>();
     const seen = new Set<string>();
+    /** Zone participants whose microphone this client actually receives (a whisperer out of range: not). */
+    const subscribed = new Set<string>();
     const zone = this.zoneRoom;
     if (zone) {
       for (const p of zone.remoteParticipants.values()) {
         seen.add(p.identity);
         const pub = p.getTrackPublication(Track.Source.Microphone);
+        if (pub?.isSubscribed) subscribed.add(p.identity);
         const gain = proximity ? (this.gains.get(p.identity) ?? 0) : 1;
         rawGain.set(p.identity, gain);
         list.push({
@@ -966,7 +1010,7 @@ export class VoiceEngine {
     const s = this.state.get();
     // In-world indicators: only people this client actually hears (not deafened, mic not muted, my
     // volume for them > 0, in the street loud enough — which also excludes culled talkers).
-    const speaking = s.deafened ? [] : list.filter((x) => x.speaking && (x.announce || !x.micMuted) && x.volume > 0 && (!proximity || x.announce || (rawGain.get(x.pid) ?? 1) > 0.05)).map((x) => x.pid);
+    const speaking = s.deafened ? [] : list.filter((x) => x.speaking && (x.announce || (!x.micMuted && subscribed.has(x.pid))) && x.volume > 0 && (!proximity || x.announce || (rawGain.get(x.pid) ?? 1) > 0.05)).map((x) => x.pid);
     const selfPid = this.zoneRoom?.localParticipant.identity || null;
     if (s.transmitting && held.has('@self') && selfPid) speaking.push(selfPid);
     const presence = { speaking, selfPid, selfMuted: s.enabled && (s.muted || s.deafened), selfTransmitting: s.transmitting, heardBy: s.heardBy };

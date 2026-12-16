@@ -359,7 +359,7 @@ describe('overlay layer', () => {
     expect(t.parent.children.includes(root)).toBe(false);
   });
 
-  it('bubbles only over drawn avatars, text kept as text, replaced per speaker, gone after expiry', () => {
+  it('bubbles only over drawn avatars, text kept as text, stacked per speaker (newest lowest), gone after expiry', () => {
     const t = setup();
     t.frame();
     t.events.emit('chat:message', chat(BOB, 'Hello there'));
@@ -374,9 +374,15 @@ describe('overlay layer', () => {
     const evil = '<img src=x onerror=alert(1)> hi';
     t.events.emit('chat:message', chat(BOB, evil));
     t.frame();
-    expect(shown().map((x) => x.text.replace(/\s+/g, ' '))).toEqual([evil]); // wrapped lines, same text
+    for (let i = 0; i < 4; i++) {
+      now += 50; // the older bubble glides up (GLIDE_MS)
+      t.frame();
+    }
+    // talk modes: each line its own bubble, oldest (top) first; the newer one sits below it, nearer the head
+    expect(shown().map((x) => x.text.replace(/\s+/g, ' '))).toEqual(['Hello there', evil]); // wrapped lines, same text
+    expect(shown()[1]!.box.y).toBeGreaterThanOrEqual(shown()[0]!.box.y + shown()[0]!.box.height);
     expect(created).not.toContain('img');
-    now += 8000; // > SPEECH.maxMs
+    now += 8000; // > SPEECH.lineMs
     t.frame();
     expect(shown()).toEqual([]);
     t.layer.destroy();
@@ -471,7 +477,10 @@ describe('overlay: drawn vs on screen', () => {
     positions.set(BOB, { x: 260, y: 210 });
     now += 16;
     t.frame();
-    expect(shown().map((b) => [b.pid, b.text])).toEqual([[BOB, 'still here']]);
+    expect(shown().map((b) => [b.pid, b.text])).toEqual([
+      [BOB, 'hold on'],
+      [BOB, 'still here'],
+    ]);
     expect(bubbleEls().some((e) => e.style.visibility === 'visible')).toBe(true);
     // leaving the place does drop it
     t.remotes.set(BOB, { ...t.remotes.get(BOB)!, location: 'house-1' as LocationId });
@@ -971,27 +980,30 @@ describe('overlay: bubble slots belong to the speaker, not to a list index', () 
     t.layer.destroy();
   });
 
-  it('a speaker posting again rewrites only that slot (and lifts it to the top of the bubble paint order)', () => {
+  it('a speaker posting again adds one bubble under their older one: the others get transform / tail moves only (and the new one paints on top)', () => {
     const { t, els } = five();
     const f0 = frameId;
     const r0 = rectReads;
+    const texts = SPK.map((pid) => (els.get(pid)!.children.find((c) => c.tagName === '#text') as unknown as FakeText).writes);
     t.events.emit('chat:message', chat(SPK[1]!, 'a much longer second line'));
     now += 16;
     t.frame();
     const root = rootOf(t);
-    const mine = els.get(SPK[1]!)!;
-    expect(mine.children.find((c) => c.tagName === '#text')!.textContent).toBe('a much longer second line');
+    const mine = root.all().find((e) => e.className === 'ct-v3-bubble' && e.children.find((c) => c.tagName === '#text')!.textContent === 'a much longer second line')!;
+    expect(mine).toBeDefined();
+    expect([...els.values()]).not.toContain(mine);
     expect(writesSince(mine, f0).box.some((w) => w.prop === 'width')).toBe(true);
-    expect(rectReads - r0).toBe(1); // one probe measure: this bubble's
-    for (const pid of [SPK[0]!, SPK[2]!, SPK[3]!, SPK[4]!]) {
+    expect(rectReads - r0).toBe(1); // one probe measure: the new bubble's
+    for (const [k, pid] of SPK.entries()) {
       const w = writesSince(els.get(pid)!, f0);
+      // the older line of SPK[1] is pushed up and loses its tail; nobody's text or size changes
       expect(w.box.filter((x) => x.prop !== 'transform'), pid).toEqual([]);
-      expect(w.tail.filter((x) => x.prop !== 'transform'), pid).toEqual([]);
+      expect(w.text.writes, pid).toBe(texts[k]);
     }
     const bubbleOrder = root.children.filter((c) => c.className === 'ct-v3-bubble');
     expect(bubbleOrder[bubbleOrder.length - 1]).toBe(mine);
     // a freed slot is reused by the next new speaker (no new element)
-    now += SPEECH.maxMs + 100;
+    now += SPEECH.lineMs + 100;
     t.frame();
     const nEls = root.all().filter((e) => e.className === 'ct-v3-bubble').length;
     t.events.emit('chat:message', chat(ME, 'reusing a slot'));

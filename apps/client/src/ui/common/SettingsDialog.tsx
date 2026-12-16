@@ -533,7 +533,12 @@ function ChatSection({ ctx }: { ctx: Ctx }) {
       </Row>
       <Row label="Open chat" help="Only people in your area see your messages; inside a cottage, chat stays in that room.">
         <span>
-          <kbd>Enter</kbd> or <kbd>T</kbd> <span class="muted ct-small">· Esc goes back to walking</span>
+          <kbd>Enter</kbd> <span class="muted ct-small">· Esc goes back to walking</span>
+        </span>
+      </Row>
+      <Row label="Whisper" help="Outdoors, only the people right next to you hear your voice and read your chat; everyone else sees you whisper. Indoors it is normal talk.">
+        <span>
+          <kbd>T</kbd> <span class="muted ct-small">· switches between Normal and Whispering</span>
         </span>
       </Row>
       <Row label="Chat filter" help="Set for the whole lobby by its host, in the waiting room.">
@@ -576,12 +581,8 @@ function ControlsSection({ voice, close }: { voice: VoiceClient | null; close: (
       'Use a door',
     ],
     [<kbd>{pttLabel(ptt)}</kbd>, 'Push-to-talk (hold) — change it in Audio & voice'],
-    [
-      <>
-        <kbd>Enter</kbd> / <kbd>T</kbd>
-      </>,
-      'Chat',
-    ],
+    [<kbd>Enter</kbd>, 'Chat'],
+    [<kbd>T</kbd>, 'Whisper on / off (outdoors: only people next to you hear and read you)'],
     [<kbd>?</kbd>, 'How to play'],
   ];
   return (

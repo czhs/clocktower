@@ -134,9 +134,9 @@
 }
 
 /* v2 phone fixes: keep the chat toggle clear of the joystick; short landscape gets a lean layout */
-.ct-touch .ct-chat-toggle { bottom: calc(160px + var(--safe-bottom, 0px)); }
+.ct-touch .ct-chat-dock { bottom: calc(160px + var(--safe-bottom, 0px)); }
 @media (max-height: 460px) {
-  .ct-touch .ct-chat-toggle { bottom: calc(12px + var(--safe-bottom, 0px)); left: calc(136px + var(--safe-left, 0px)); }
+  .ct-touch .ct-chat-dock { bottom: calc(12px + var(--safe-bottom, 0px)); left: calc(136px + var(--safe-left, 0px)); }
   .ct-hint { display: none; }
   .ct-waiting { max-height: calc(100dvh - 16px); width: min(400px, 56vw); }
   /* the open chat moves to the right of the waiting-room sheet / HUD column so it never covers it */
