@@ -18,6 +18,7 @@
 // CONTRACT-REQUEST(WP2): no second talking API: extend the existing AvatarLayer.setTalking(pid, on) with an
 // optional rim colour (setTalking(pid, on, rim?)) for the additive emissive rim; the composition root drives it.
 import { voicePresence } from '../../voice/VoiceClient';
+import { speakingNow, talkStore } from '../../talk';
 import { readTalkOutlineMode, type TalkOutlineMode } from '../../game/fx/talkingPref';
 import { glyphAt, labelBox } from './anchors';
 import { cull, newPlaceState, place, setStyle, setText, type PlaceState } from './place';
@@ -64,12 +65,19 @@ export interface LabelsView extends OverlayView {
 export function createLabelsView(env: OverlayEnv): LabelsView {
   const { surface, atlas, stats } = env;
   const labels = new Map<string, Label>();
-  let speaking: readonly string[] = voicePresence.get().speaking;
+  // speakers: the voice connection's plus the ones the server relays (talk:whisperers.heard), so a viewer who has
+  // not joined voice still sees who talks
+  const readSpeaking = () => speakingNow(voicePresence.get().speaking, talkStore.get().heardTalking);
+  let speaking: readonly string[] = readSpeaking();
   let selfTx = voicePresence.get().selfTransmitting;
-  const off = voicePresence.subscribe((p) => {
-    speaking = p.speaking;
+  const offVoice = voicePresence.subscribe((p) => {
+    speaking = readSpeaking();
     selfTx = p.selfTransmitting;
   });
+  const offTalk = talkStore.subscribe(() => {
+    speaking = readSpeaking();
+  });
+  const off = () => (offVoice(), offTalk());
   let mode: TalkOutlineMode = readTalkOutlineMode();
   let modeAt = 0;
   const shown: string[] = [];

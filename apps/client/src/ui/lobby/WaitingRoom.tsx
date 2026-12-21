@@ -26,22 +26,73 @@ import { useV3Skin } from '../common/v3skinLobby'; // (v3 WP6) a v3 lobby wears 
 import { StPrepareButton } from '../storyteller/prepareSlot'; // (v2.2) the Storyteller's tools before the game
 import { AutoStorylineSetting } from '../common/lazyTown'; // (v2.2) automatic games: storyline (v2.4: lazy chunk)
 import { ChatFilterSetting, MemberModTools, MutedBadge, RemovedList } from './moderation'; // (v2.3 OPS-6)
+import { shortcutAllowed, storedPttCode } from '../hud/logic';
+import { lobbyDialog } from './lobbyUi';
 import '../auth/auth.css';
 import './lobby.css';
 
-// Waiting room: a compact, collapsible sheet over the town (top-left on desktop, where the HUD
-// lives once the game starts; a top sheet on phones) so players can walk around while they wait.
-// The header + primary action (Ready / Start) are always visible; details scroll. (Nearby chat is
-// ChatPanel, docked bottom-left; this sheet stops above it via --ct-chat-h.)
+// Waiting room: a compact sheet over the town (top-left on desktop, where the HUD lives once the game
+// starts; a top sheet on phones) so players can walk around while they wait: the lobby name, Leave and the
+// primary actions (Ready / Start / Storyteller / Invite). Everything else lives in its own place:
+//   * Share (code + link) and Lobby settings (name, script, seats, mode, chat filter): centred dialogs opened
+//     from the top-right toolbar (GameScreen Toolbar -> lobbyUi.ts);
+//   * the player list (Storyteller, players, moderation, removed, your character): a right-side panel (P).
+// Both side panels hide to a framed stripe at the screen edge (Tab / P, or click the stripe).
+// (Nearby chat is ChatPanel, docked bottom-left; this sheet stops above it via --ct-chat-h.)
 const narrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
+
+// The whole sheet slides away to a thin framed stripe at the screen edge (Tab, or click the stripe); the
+// stripe sits inside the sheet's right edge while it is open. Kept per tab, so a reload keeps it hidden.
+function readHidden(key: string, fallback: boolean): boolean {
+  try {
+    const v = sessionStorage.getItem(key);
+    return v === null ? fallback : v === '1';
+  } catch {
+    return fallback;
+  }
+}
+function writeHidden(key: string, on: boolean) {
+  try {
+    sessionStorage.setItem(key, on ? '1' : '0');
+  } catch {
+    // private mode: lasts until reload
+  }
+}
+
+/** A side panel's hidden state (kept per tab) and its key: `code` toggles it (not while typing / in a dialog). */
+function useSidePanel(key: string, code: string, fallback: boolean, extra?: (e: KeyboardEvent) => boolean) {
+  const [hidden, setState] = useState(() => readHidden(key, fallback));
+  const set = (next: boolean | ((h: boolean) => boolean)) =>
+    setState((h) => {
+      const v = typeof next === 'function' ? next(h) : next;
+      writeHidden(key, v);
+      return v;
+    });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== code || (extra && !extra(e))) return;
+      const active = document.activeElement as HTMLElement | null;
+      const modalOpen = !!document.querySelector('[aria-modal="true"]');
+      if (!shortcutAllowed(e, active, { modalOpen, pttCode: storedPttCode() })) return;
+      e.preventDefault();
+      set((h) => !h);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  return [hidden, set] as const;
+}
 
 export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: AccountView; onLeave: () => void }) {
   const view = useStore(conn.lobbyView);
   const status = useStore(conn.status);
   useV3Skin(conn);
   const [notice, setNotice] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useState(narrow);
-  const [pickOpen, setPickOpen] = useState(false);
+  // Tab hides / shows the sheet (Shift+Tab still moves focus); P the player list (hidden at first on phones).
+  const [hidden, setHidden] = useSidePanel('ct.waiting.hidden', 'Tab', false, (e) => !e.shiftKey);
+  const [listHidden, setListHidden] = useSidePanel('ct.players.hidden', 'KeyP', narrow());
+  const dialog = useStore(lobbyDialog);
+  const closeCharacter = () => (lobbyDialog.set(null), setPickError(null));
   const [pickError, setPickError] = useState<string | null>(null);
 
   useEffect(
@@ -50,8 +101,7 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
         if (e.for === 'lobby:cosmetics') {
           // Lost a race for a character (or similar): explain it inside the picker.
           setPickError(/taken|already|in use/i.test(e.message) ? 'Someone just picked that character. Choose another one.' : e.message);
-          setPickOpen(true);
-          setCollapsed(false);
+          lobbyDialog.set('character');
           return;
         }
         if (!e.for || e.for.startsWith('lobby:')) setNotice(e.message);
@@ -85,32 +135,20 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
   const canStartHere = isHost;
 
   return (
-    <div class={`ct-waiting panel${collapsed ? ' ct-waiting-collapsed' : ''}`} role="dialog" aria-label="Waiting room" aria-modal="false">
+    <>
+    <div class={`ct-waiting panel${hidden ? ' ct-waiting-hidden' : ''}`} role="dialog" aria-label="Waiting room" aria-modal="false">
+      <div class="ct-waiting-main" id="ct-waiting-main" hidden={hidden}>
       <header class="ct-waiting-head">
-        <button
-          class="ct-waiting-toggle"
-          aria-expanded={!collapsed}
-          aria-controls="ct-waiting-body"
-          title={collapsed ? 'Show lobby details' : 'Hide lobby details (look around the town)'}
-          onClick={() => setCollapsed((c) => !c)}
-        >
-          <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
-          <span class="ct-sr-only">{collapsed ? 'Show lobby details' : 'Hide lobby details'}</span>
-        </button>
         <div class="ct-waiting-title">
           <h2 class="ct-waiting-name">{view.lobby.name}</h2>
           {/* (v3 WP6) the town badge leads the meta line, so the name keeps the whole title width */}
           <div class="muted ct-small ct-waiting-meta">
             <WorldBadge world={worldOfLobby(view)} />{' '}
             {players.length}/{view.lobby.maxPlayers} players · {readyCount} ready
-            {!collapsed && (
-              <>
-                {' · '}
-                <button class="ct-link ct-waiting-script" onClick={openRulebook} title="Open the rulebook on this script">
-                  {SCRIPT_LABEL[view.lobby.script]}
-                </button>
-              </>
-            )}
+            {' · '}
+            <button class="ct-link ct-waiting-script" onClick={openRulebook} title="Open the rulebook on this script">
+              {SCRIPT_LABEL[view.lobby.script]}
+            </button>
             {auto && <> · Automatic</>}
             {status === 'reconnecting' && <span class="ct-error"> · {navigator.onLine === false ? 'offline, waiting for network…' : 'reconnecting…'}</span>}
           </div>
@@ -177,33 +215,62 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
         </p>
       )}
 
-      {!collapsed && (
-        <div class="ct-waiting-body" id="ct-waiting-body">
-          {view.lobby.description && <p class="ct-waiting-desc">{view.lobby.description}</p>}
-          <ShareLink lobbyId={view.lobby.id} world={worldOfLobby(view)} />
+      </div>
+      <button
+        class="ct-waiting-stripe"
+        aria-controls="ct-waiting-main"
+        aria-expanded={!hidden}
+        title={hidden ? 'Show the waiting room (Tab)' : 'Hide the waiting room (Tab)'}
+        onClick={() => setHidden((h) => !h)}
+      >
+        <StripeArrow right={hidden} />
+        <span class="ct-sr-only">{hidden ? 'Show the waiting room' : 'Hide the waiting room'}</span>
+      </button>
+    </div>
 
-          <GameMode view={view} conn={conn} isHost={isHost} st={st} auto={auto} />
-          {!auto &&
-            (st ? (
+    {/* ctp-skin: the v3 vendor skin (v3/assets/ui/panels.css) frames buttons under .ct-waiting but not .ct-players */}
+    <div class={`ct-players panel ctp-skin${listHidden ? ' ct-players-hidden' : ''}`} role="region" aria-label="Players">
+      <button
+        class="ct-waiting-stripe"
+        aria-controls="ct-players-main"
+        aria-expanded={!listHidden}
+        title={listHidden ? 'Show the player list (P)' : 'Hide the player list (P)'}
+        onClick={() => setListHidden((h) => !h)}
+      >
+        <StripeArrow right={!listHidden} />
+        <span class="ct-sr-only">{listHidden ? 'Show the player list' : 'Hide the player list'}</span>
+      </button>
+      <div class="ct-players-main" id="ct-players-main" hidden={listHidden}>
+        <h2 class="ct-players-title">
+          Players <span class="muted">({players.length}/{view.lobby.maxPlayers})</span>
+        </h2>
+        <div class="ct-players-body">
+          {auto ? (
+            <p class="muted ct-small ct-players-auto">Automatic game: no Storyteller.</p>
+          ) : st ? (
+            <>
+              <h3>Storyteller</h3>
               <MemberRow m={st} view={view} me={me} conn={conn} />
-            ) : (
-              <div class="ct-member ct-member-empty">
-                <span class="muted">Seat open — someone must take it to start.</span>
-              </div>
-            ))}
-          <h3>
-            Players <span class="muted">({players.length}/{view.lobby.maxPlayers})</span>
-          </h3>
+            </>
+          ) : (
+            <div class="ct-member ct-member-empty">
+              <span class="muted">Storyteller seat open — someone must take it to start.</span>
+            </div>
+          )}
+          {isSt && (
+            <button class="ct-link ct-players-giveup" onClick={() => conn.send('lobby:releaseStoryteller', {})}>
+              Give up Storyteller seat
+            </button>
+          )}
+          <h3>Players</h3>
           <ul class="ct-members">
             {players.map((m) => (
               <li key={m.pid}>
                 <MemberRow m={m} view={view} me={me} conn={conn} />
               </li>
             ))}
-            {players.length === 0 && <li class="muted ct-small">No players yet — share the link above.</li>}
+            {players.length === 0 && <li class="muted ct-small">No players yet — use Share (top right) to invite friends.</li>}
           </ul>
-          <RemovedList view={view} conn={conn} />
-          <ChatFilterSetting view={view} conn={conn} isHost={isHost} />
           {view.startBlockers.length > 1 && (
             <ul class="ct-blockers">
               {view.startBlockers.map((b) => (
@@ -211,26 +278,155 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
               ))}
             </ul>
           )}
-
-          <div class="ct-waiting-more">
-            {isSt && (
-              <button class="ct-link" onClick={() => conn.send('lobby:releaseStoryteller', {})}>
-                Give up Storyteller seat
-              </button>
-            )}
-            {isHost && <HostSettings view={view} conn={conn} />}
-            {me && <LobbyCharacter conn={conn} view={view} me={me} open={pickOpen} setOpen={setPickOpen} error={pickError} setError={setPickError} />}
-            <button class="ct-link" onClick={openHelp}>
-              How to play
-            </button>
-            <button class="ct-link" onClick={openRulebook}>
-              Rulebook
-            </button>
-          </div>
-          <p class="muted ct-small ct-waiting-tip">Walk around while you wait — WASD / arrow keys{narrow() ? ' or the joystick' : ''}.</p>
+          <RemovedList view={view} conn={conn} />
         </div>
-      )}
+      </div>
     </div>
+
+    {dialog === 'share' && <ShareDialog view={view} onClose={() => lobbyDialog.set(null)} />}
+    {dialog === 'character' && me && (
+      <LobbyModal title="Change character" onClose={closeCharacter} wide>
+        <LobbyCharacter conn={conn} view={view} me={me} onDone={closeCharacter} error={pickError} setError={setPickError} />
+      </LobbyModal>
+    )}
+    {dialog === 'settings' && <LobbySettingsDialog view={view} conn={conn} isHost={isHost} st={st} auto={auto} onClose={() => lobbyDialog.set(null)} />}
+    </>
+  );
+}
+
+/** A centred dialog over the town (Escape or a click outside closes it). */
+function LobbyModal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: preact.ComponentChildren; wide?: boolean }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const id = `ct-lobby-modal-${title.replace(/\W+/g, '-').toLowerCase()}`;
+  return (
+    <div class="ct-modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div class={`panel ct-modal ct-lobby-modal${wide ? ' ct-lobby-modal-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={id}>
+        <div class="ct-lobby-modal-head">
+          <h2 id={id}>{title}</h2>
+          <button class="ct-lobby-modal-close" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Share: the lobby code and the link, each with its own Copy button. */
+function ShareDialog({ view, onClose }: { view: LobbyRoomView; onClose: () => void }) {
+  const world = worldOfLobby(view);
+  const id = view.lobby.id;
+  const url = shareUrl(id, world); // (v3 URL paths) inside the lobby's own app: /lobby/x or /v2/lobby/x
+  return (
+    <LobbyModal title="Share this lobby" onClose={onClose}>
+      <p class="muted ct-small">Send friends the link, or have them type the code after /lobby/ in the address bar.</p>
+      {WORD_LOBBY_ID_RE.test(id) && <CopyRow label="Lobby code" value={id} mono />}
+      <CopyRow label="Link" value={url} />
+    </LobbyModal>
+  );
+}
+
+function CopyRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  const [copied, setCopied] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (copied === null) return;
+    const t = setTimeout(() => setCopied(null), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return (
+    <div class="ct-field ct-copy-row">
+      <span>{label}</span>
+      <div class="ct-share">
+        <input readOnly value={value} class={mono ? 'ct-copy-mono' : ''} aria-label={label} onFocus={(e) => (e.currentTarget as HTMLInputElement).select()} />
+        <button onClick={async () => setCopied(await copyText(value))}>{copied === null ? 'Copy' : copied ? 'Copied' : 'Copy failed'}</button>
+      </div>
+    </div>
+  );
+}
+
+/** Lobby settings: name, description, script, seats (host edits; others read), who runs the game, chat filter. */
+function LobbySettingsDialog({
+  view,
+  conn,
+  isHost,
+  st,
+  auto,
+  onClose,
+}: {
+  view: LobbyRoomView;
+  conn: RoomConnection;
+  isHost: boolean;
+  st: MemberView | null;
+  auto: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <LobbyModal title="Lobby settings" onClose={onClose} wide>
+      {isHost ? (
+        <HostSettings view={view} conn={conn} onDone={onClose} />
+      ) : (
+        <dl class="ct-lobby-facts">
+          <dt>Name</dt>
+          <dd>{view.lobby.name}</dd>
+          {view.lobby.description && (
+            <>
+              <dt>Description</dt>
+              <dd class="ct-waiting-desc">{view.lobby.description}</dd>
+            </>
+          )}
+          <dt>Script</dt>
+          <dd>{SCRIPT_LABEL[view.lobby.script]}</dd>
+          <dt>Player seats</dt>
+          <dd>{view.lobby.maxPlayers}</dd>
+        </dl>
+      )}
+      <GameMode view={view} conn={conn} isHost={isHost} st={st} auto={auto} />
+      <ChatFilterSetting view={view} conn={conn} isHost={isHost} />
+      {!isHost && <p class="muted ct-small">Only the host can change these.</p>}
+    </LobbyModal>
+  );
+}
+
+/**
+ * The stripe's arrow: a tall, narrow pixel-art triangle (3 × 13 art pixels, drawn 2 CSS px each) in the theme's gold,
+ * lit on top, shaded below, with a dark outline. Points left (hide) or right (show).
+ */
+const ARROW_W = 3;
+const ARROW_H = 13;
+function StripeArrow({ right }: { right: boolean }) {
+  const mid = (ARROW_H - 1) / 2;
+  const fill: preact.JSX.Element[] = [];
+  const edge: preact.JSX.Element[] = [];
+  for (let y = 0; y < ARROW_H; y++) {
+    const x0 = Math.round(Math.abs(y - mid) * ((ARROW_W - 1) / mid)); // tip at x = 0 on the middle row
+    const w = ARROW_W - x0;
+    const color = y < mid - 1 ? '#f0d48a' : y <= mid ? '#d5b56a' : '#b0843c';
+    fill.push(<rect key={`f${y}`} x={x0 + 1} y={y + 1} width={w} height={1} fill={color} />);
+    edge.push(<rect key={`e${y}`} x={x0} y={y} width={w + 2} height={3} fill="#1e1608" />);
+  }
+  return (
+    <svg
+      class="ct-waiting-arrow"
+      aria-hidden="true"
+      viewBox={`0 0 ${ARROW_W + 2} ${ARROW_H + 2}`}
+      width={(ARROW_W + 2) * 2}
+      height={(ARROW_H + 2) * 2}
+      shape-rendering="crispEdges"
+      style={right ? { transform: 'scaleX(-1)' } : undefined}
+    >
+      {edge}
+      {fill}
+    </svg>
   );
 }
 
@@ -298,31 +494,6 @@ function ReadyButton({ conn, ready, lastOne }: { conn: RoomConnection; ready: bo
           {hint}
         </p>
       )}
-    </>
-  );
-}
-
-function ShareLink({ lobbyId, world }: { lobbyId: string; world: WorldId }) {
-  const url = shareUrl(lobbyId, world); // (v3 URL paths) inside the lobby's own app: /lobby/x or /v2/lobby/x
-  const [copied, setCopied] = useState(false);
-  return (
-    <>
-      {WORD_LOBBY_ID_RE.test(lobbyId) && (
-        <p class="ct-share-code muted" title="Friends can also type this after /lobby/ in the address bar">
-          Lobby code <strong>{lobbyId}</strong>
-        </p>
-      )}
-      <div class="ct-share">
-        <input readOnly value={url} aria-label="Share link" onFocus={(e) => (e.currentTarget as HTMLInputElement).select()} />
-        <button
-          onClick={async () => {
-            setCopied(await copyText(url));
-            setTimeout(() => setCopied(false), 2000);
-          }}
-        >
-          {copied ? 'Copied' : 'Copy link'}
-        </button>
-      </div>
     </>
   );
 }
@@ -431,26 +602,19 @@ function GameMode({ view, conn, isHost, st, auto }: { view: LobbyRoomView; conn:
   );
 }
 
-function HostSettings({ view, conn }: { view: LobbyRoomView; conn: RoomConnection }) {
-  const [open, setOpen] = useState(false);
+function HostSettings({ view, conn, onDone }: { view: LobbyRoomView; conn: RoomConnection; onDone: () => void }) {
   const [name, setName] = useState(view.lobby.name);
   const [description, setDescription] = useState(view.lobby.description);
   const [maxPlayers, setMaxPlayers] = useState(view.lobby.maxPlayers);
   const [script, setScript] = useState<ScriptId>(view.lobby.script);
   const seated = view.members.filter((m) => m.role === 'player').length;
-  if (!open)
-    return (
-      <button class="ct-link" onClick={() => setOpen(true)}>
-        Lobby settings…
-      </button>
-    );
   return (
     <form
       class="ct-host-settings"
       onSubmit={(e) => {
         e.preventDefault();
         conn.send('lobby:settings', { name: name.trim(), description: description.trim(), maxPlayers, ...(script !== view.lobby.script ? { script } : {}) });
-        setOpen(false);
+        onDone();
       }}
     >
       <label class="ct-field">
@@ -483,7 +647,7 @@ function HostSettings({ view, conn }: { view: LobbyRoomView; conn: RoomConnectio
         </select>
       </label>
       <div class="ct-row">
-        <button type="button" onClick={() => setOpen(false)}>
+        <button type="button" onClick={onDone}>
           Cancel
         </button>
         <button type="submit" class="primary">
@@ -503,16 +667,14 @@ function LobbyCharacter({
   conn,
   view,
   me,
-  open,
-  setOpen,
+  onDone,
   error,
   setError,
 }: {
   conn: RoomConnection;
   view: LobbyRoomView;
   me: MemberView;
-  open: boolean;
-  setOpen: (o: boolean) => void;
+  onDone: () => void;
   error: string | null;
   setError: (e: string | null) => void;
 }) {
@@ -544,13 +706,6 @@ function LobbyCharacter({
     return () => clearTimeout(t);
   }, [pending]);
 
-  if (!open)
-    return (
-      <button class="ct-link ct-change-char" onClick={() => (setError(null), setOk(null), setOpen(true))}>
-        {mine && <CastPortrait id={mine.id} size={22} crop="bust" />}
-        Change character…
-      </button>
-    );
   return (
     <div class="ct-lobby-appearance">
       <CharacterPicker
@@ -568,15 +723,15 @@ function LobbyCharacter({
         }}
       />
       <div class="ct-row">
-        <button onClick={() => setOpen(false)}>Done</button>
+        <button onClick={onDone}>Done</button>
       </div>
     </div>
   );
 }
 
 /**
- * "Invite friends" in the always-visible action row while the lobby is short of players (the share
- * link itself sits in the details, which start collapsed on phones). Phones get the system share
+ * "Invite friends" in the always-visible action row while the lobby is short of players (the code and the
+ * link are also in the toolbar's Share dialog). Phones get the system share
  * sheet (Messages, WhatsApp, …); elsewhere, or if sharing is unavailable, the link is copied.
  */
 function InviteButton({ lobbyId, lobbyName, world }: { lobbyId: string; lobbyName: string; world: WorldId }) {
@@ -598,7 +753,7 @@ function InviteButton({ lobbyId, lobbyName, world }: { lobbyId: string; lobbyNam
         if ((e as { name?: string })?.name === 'AbortError') return; // the player closed the sheet
       }
     }
-    setDone((await copyText(url)) ? 'Link copied: send it to your friends' : 'Copy failed: open the lobby details to copy the link');
+    setDone((await copyText(url)) ? 'Link copied: send it to your friends' : 'Copy failed: use Share (top right) to copy the link');
   };
   return (
     <>

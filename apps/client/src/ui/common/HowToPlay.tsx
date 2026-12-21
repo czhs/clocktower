@@ -145,7 +145,20 @@ export function HowToPlay({ onClose, touch, onTour, initialTab }: { onClose: () 
                 when only two players remain alive.
               </li>
               <li>
-                <b>Chat:</b> press Enter to type. Only people who can hear you (same room or nearby) see it.
+                <b>Chat:</b> {touch ? 'tap the chat box' : 'press Enter'} to type. Only people who can hear you (everyone outside, or the same room
+                indoors) read it, and it also pops up in a bubble over your head for 5 seconds (up to three at once).
+              </li>
+              <li>
+                <b>Whisper:</b> {touch ? 'tap' : <>press <kbd>T</kbd> or click</>} the <span class="ct-help-chip">Normal</span> chip in the chat box
+                to switch to <span class="ct-help-chip">Whispering</span>. Outdoors by day, only people within 3 steps of you hear your voice and
+                read your chat; your lines are marked <i>(whispered)</i>. Everyone else who can see you sees a <b>…</b> bubble, so they know you
+                are whispering but not what. Indoors and at night it makes no difference.
+              </li>
+              <li>
+                <b>While you wait:</b> <span class="ct-help-chip">✉ Share</span> (top right) gives the lobby code and link,{' '}
+                <span class="ct-help-chip">⚑ Lobby</span> shows the lobby's settings, and the round button with your character (above the pin
+                button, bottom right) lets you change character. The player list is on the right
+                {touch ? '; the arrow stripes fold the panels away.' : <>; <kbd>Tab</kbd> and <kbd>P</kbd> (or the arrow stripes) fold the panels away.</>}
               </li>
               <li>
                 <b>The Storyteller</b> (hooded figure) runs the game: they know every character, wake you at night and announce deaths at dawn.
@@ -159,7 +172,7 @@ export function HowToPlay({ onClose, touch, onTour, initialTab }: { onClose: () 
           )}
           {tab === 'Day & votes' && (
             <ul>
-              <li>Gather in the town square, compare stories, whisper in houses — anything goes.</li>
+              <li>Gather in the town square, compare stories, slip into a house or whisper outdoors — anything goes.</li>
               <li>
                 When the Storyteller opens nominations, press <b>Nominate</b> next to a name in your Town list (top-left card), then <b>Confirm</b>. Each player may nominate once
                 and be nominated once per day.
@@ -216,6 +229,12 @@ export function HowToPlay({ onClose, touch, onTour, initialTab }: { onClose: () 
                 </tr>
                 <tr>
                   <td>
+                    <kbd>T</kbd>
+                  </td>
+                  <td>Whisper on / off (outdoors: only people right next to you hear and read you)</td>
+                </tr>
+                <tr>
+                  <td>
                     <kbd>{pttLabel(storedPttCode() ?? 'KeyV')}</kbd> (hold)
                   </td>
                   <td>Push-to-talk (change it in ⚙ Settings or the Voice panel)</td>
@@ -256,6 +275,18 @@ export function HowToPlay({ onClose, touch, onTour, initialTab }: { onClose: () 
                   </td>
                   <td>This guide</td>
                 </tr>
+                <tr>
+                  <td>
+                    <kbd>Tab</kbd>
+                  </td>
+                  <td>Hide / show the waiting room</td>
+                </tr>
+                <tr>
+                  <td>
+                    <kbd>P</kbd>
+                  </td>
+                  <td>Hide / show the player list (waiting room)</td>
+                </tr>
               </tbody>
             </table>
           )}
@@ -265,10 +296,17 @@ export function HowToPlay({ onClose, touch, onTour, initialTab }: { onClose: () 
                 Press <b>Enable voice</b> in the Voice panel (bottom-right) and allow the microphone. Text chat works without it.
               </li>
               <li>
-                <b>Push-to-talk:</b> hold <kbd>V</kbd> (changeable), or switch to <b>Open mic</b>.
+                <b>Push-to-talk:</b> hold <kbd>{pttLabel(storedPttCode() ?? 'KeyV')}</kbd> (changeable), or switch to <b>Open mic</b>.
               </li>
               <li>In the town square everyone hears everyone. On the streets voices fade with distance. Indoors, only the same room can hear you.</li>
               <li>At night only the Storyteller and the player being visited can hear each other.</li>
+              <li>
+                <b>Whispering</b> works for voice too: outdoors by day only people within 3 steps hear you. The Voice panel shows who can hear you.
+              </li>
+              <li>
+                <b>Outlines:</b> a <b style={{ color: '#3f7d2a' }}>green</b> outline marks someone talking whom you can hear (and you, while your
+                mic is on). A <b style={{ color: '#9a6a00' }}>yellow</b> outline marks someone whispering nearby whom you cannot hear.
+              </li>
             </ul>
           )}
         </div>

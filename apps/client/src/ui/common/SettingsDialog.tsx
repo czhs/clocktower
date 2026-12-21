@@ -583,6 +583,8 @@ function ControlsSection({ voice, close }: { voice: VoiceClient | null; close: (
     [<kbd>{pttLabel(ptt)}</kbd>, 'Push-to-talk (hold) — change it in Audio & voice'],
     [<kbd>Enter</kbd>, 'Chat'],
     [<kbd>T</kbd>, 'Whisper on / off (outdoors: only people next to you hear and read you)'],
+    [<kbd>Tab</kbd>, 'Hide / show the waiting room'],
+    [<kbd>P</kbd>, 'Hide / show the player list (waiting room)'],
     [<kbd>?</kbd>, 'How to play'],
   ];
   return (

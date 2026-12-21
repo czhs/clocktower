@@ -21,7 +21,7 @@
 import { FX_QUALITY_KEY } from '../game/fx/quality';
 import { currentLayout, currentWorld } from '../net/layout';
 import { voicePresence } from '../voice/VoiceClient';
-import { talkStore } from '../talk';
+import { speakingNow, talkStore } from '../talk';
 import type { Layer3d, Scene3dState, Tier, TownBridge3d, TownHandle } from './contract';
 import { createAvatarLayer, type AvatarLayer } from './avatars';
 import { createCore3d, type Core3d } from './net/core';
@@ -153,7 +153,12 @@ export function createTownGame3d(parent: HTMLElement, bridge: TownBridge3d, opts
     for (const pid of prev.keys()) if (!next.has(pid)) a.setTalking(pid, false);
     for (const [pid, rim] of next) if (prev.get(pid) !== rim) a.setTalking(pid, true, rim);
   };
-  const readRims = () => talkingRims(voicePresence.get(), core.state.myPid ?? bridge.conn.lobbyView.get()?.youPid ?? null, talkStore.get().whisperTalking);
+  const readRims = () => {
+    const p = voicePresence.get();
+    const t = talkStore.get();
+    // voice speakers + the server-relayed ones (talk:whisperers.heard), so viewers without voice see them too
+    return talkingRims({ ...p, speaking: speakingNow(p.speaking, t.heardTalking) }, core.state.myPid ?? bridge.conn.lobbyView.get()?.youPid ?? null, t.whisperTalking);
+  };
   const onRims = () => {
     const next = readRims();
     applyRims(scene?.avatars ?? null, rims, next);

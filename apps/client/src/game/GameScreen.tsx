@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { openLobbyDialog } from '../ui/lobby/lobbyUi';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { tileCenterPx, type AccountView, type BuildingDef, type WorldId } from '@ct/protocol';
 import { localPlayer, type LocalPlayerState } from '../net/localPlayer';
@@ -304,6 +305,7 @@ function Toolbar({ conn }: { conn: RoomConnection }) {
   const me = lobby?.members.find((m) => m.pid === lobby.youPid);
   const finished = game?.phase === 'finished' || lobby?.lobby.phase === 'finished';
   const canRematch = !!game && finished && !!lobby?.youAdmin;
+  const waiting = !game && lobby?.lobby.phase === 'waiting';
   const leave = () => {
     if (finished || confirm('Leave the town? Your seat is kept — use “Rejoin my seat” in the lobby finder to come back.')) goTo('/');
   };
@@ -316,13 +318,29 @@ function Toolbar({ conn }: { conn: RoomConnection }) {
       )}
       <AbortGame conn={conn} />
       <LobbySafety conn={conn} />
-      <SettingsButton conn={conn} onLeave={game ? leave : undefined} leaveLabel={finished ? 'Back to lobbies' : 'Leave game'} />
+      {waiting && (
+        <>
+          <button class="ct-tb-share" onClick={() => openLobbyDialog('share')} aria-label="Share this lobby" title="Share: the lobby code and link">
+            <span class="ct-tb-glyph" aria-hidden="true">
+              ✉
+            </span>{' '}
+            <span class="ct-tb-label">Share</span>
+          </button>
+          <button class="ct-tb-lobby" onClick={() => openLobbyDialog('settings')} aria-label="Lobby settings" title="Lobby settings: name, script, seats, Storyteller or automatic, chat filter">
+            <span class="ct-tb-glyph" aria-hidden="true">
+              ⚑
+            </span>{' '}
+            <span class="ct-tb-label">Lobby</span>
+          </button>
+        </>
+      )}
       <button class="ct-tb-rulebook" onClick={openRulebook} aria-label="Rulebook" title="Rulebook: every script's rules and characters">
         <span class="ct-tb-glyph" aria-hidden="true">
           ❦
         </span>{' '}
         <span class="ct-tb-label">Rules</span>
       </button>
+      <SettingsButton conn={conn} onLeave={game ? leave : undefined} leaveLabel={finished ? 'Back to lobbies' : 'Leave game'} />
       <button class="ct-tb-icon" onClick={openHelp} aria-label="How to play" title="How to play · keyboard shortcuts (?)">
         ?
       </button>
