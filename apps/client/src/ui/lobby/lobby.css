@@ -122,8 +122,6 @@
 .ct-side-panel .ct-picker { margin-bottom: 8px; }
 /* waiting room: who is who */
 .ct-member-face { flex: none; border-radius: 3px; background: #1a1823; }
-.ct-change-char { display: inline-flex; align-items: center; gap: 6px; }
-.ct-change-char canvas { border-radius: 3px; background: #1a1823; }
 
 /* waiting room: compact sheet top-left (the HUD's spot once the game starts); stops above the chat dock */
 .ct-waiting {
@@ -135,6 +133,67 @@
 /* The themed .panel frame has a transparent centre: give the sheet a backing so text never sits on the map. */
 .ct-waiting.panel { background-color: var(--panel); background-clip: padding-box; }
 .ct-waiting[role='status'] { flex-direction: row; align-items: center; padding: 12px 14px; color: var(--muted); font-style: italic; }
+/* Hide / show stripe: the sheet is a row of [content | stripe]; hidden, only the stripe stays at the screen edge. */
+.ct-waiting[role='dialog'] { flex-direction: row; align-items: stretch; width: min(392px, calc(100vw - 24px)); --ct-waiting-pad: 16px; padding: var(--ct-waiting-pad); }
+.ct-waiting-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.ct-waiting-main[hidden] { display: none; }
+.ct-waiting button.ct-waiting-stripe {
+  /* hugs the sheet's right frame (eats most of the frame padding), a small gap to the content on its left */
+  flex: none; align-self: stretch; box-sizing: border-box; width: 26px; min-width: 26px; max-width: 26px; min-height: 0; padding: 0;
+  margin: 6px calc(4px - var(--ct-waiting-pad, 16px)) 6px 6px;
+  display: flex; align-items: center; justify-content: center;
+}
+.ct-waiting-arrow { display: block; flex: none; width: 10px; height: 30px; image-rendering: pixelated; }
+/* theme.css's 14px framed-button side padding skips the stripes (button:not(.ct-link, .ct-waiting-stripe)) */
+/* both stripes share one frame: the 6px button 9-slice (border-width must match its slice) */
+:is(.ct-waiting, .ct-players) button.ct-waiting-stripe { padding: 0; border: 6px solid transparent; }
+.ct-waiting button.ct-waiting-stripe:hover:not(:disabled) .ct-waiting-arrow { filter: brightness(1.15); }
+/* hidden: no sheet frame at all, just the framed stripe at the screen edge */
+.ct-waiting.ct-waiting-hidden[role='dialog'] { width: auto; right: auto; padding: 0; border: none; border-image: none; background: none; box-shadow: none; overflow: visible; }
+.ct-waiting.ct-waiting-hidden button.ct-waiting-stripe { height: 140px; margin: 0; box-shadow: 0 6px 16px #0008; }
+
+/* Player list: right side, under the toolbar; the same stripe on its LEFT edge (P / click hides it to the right edge). */
+.ct-players {
+  position: absolute; z-index: 22; top: calc(54px + var(--safe-top)); right: calc(12px + var(--safe-right));
+  width: min(340px, calc(100vw - 24px)); min-height: 0;
+  /* as tall as its content, at most down to just above the voice panel (bottom-right, 12px margin + ~141px tall) */
+  max-height: max(220px, calc(100dvh - 54px - 166px - var(--safe-top) - var(--safe-bottom)));
+  display: flex; flex-direction: row; align-items: stretch; overflow: hidden;
+  --ct-waiting-pad: 16px; padding: var(--ct-waiting-pad);
+  background-color: var(--panel); background-clip: padding-box; box-shadow: 0 10px 40px #000a;
+}
+/* the body's scrollbar sits 4px from the frame, like the stripe on the left (.panel's padding is more specific) */
+.ct-players.panel[role='region'] { padding-right: 4px; }
+.ct-players button.ct-waiting-stripe {
+  flex: none; align-self: stretch; box-sizing: border-box; width: 26px; min-width: 26px; max-width: 26px; min-height: 0;
+  display: flex; align-items: center; justify-content: center;
+  margin: 6px 6px 6px calc(4px - var(--ct-waiting-pad, 16px));
+}
+.ct-players button.ct-waiting-stripe:hover:not(:disabled) .ct-waiting-arrow { filter: brightness(1.15); }
+.ct-players-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.ct-players-main[hidden] { display: none; }
+.ct-players-title { margin: 2px 0 6px; font-size: 1.15rem; color: var(--accent); font-weight: normal; }
+.ct-players-body { overflow-y: auto; min-height: 0; overscroll-behavior: contain; padding-right: 2px; }
+.ct-players-body h3 { margin: 10px 0 6px; font-size: 1rem; color: var(--accent); font-weight: normal; }
+.ct-players-body h3:first-child { margin-top: 0; }
+.ct-players-giveup { margin: 2px 0 0; }
+.ct-players-auto { margin: 0 0 6px; }
+.ct-players.ct-players-hidden[role='region'] { width: auto; padding: 0; border: none; border-image: none; background: none; box-shadow: none; overflow: visible; }
+.ct-players.ct-players-hidden button.ct-waiting-stripe { height: 140px; margin: 0; box-shadow: 0 6px 16px #0008; }
+
+/* Share / Lobby settings dialogs (opened from the toolbar). */
+.ct-lobby-modal { gap: 10px; }
+.ct-lobby-modal-wide { width: min(520px, 100%); }
+.ct-lobby-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ct-lobby-modal-head h2 { margin: 0; }
+.ct-modal button.ct-lobby-modal-close { min-height: 0; padding: 2px 10px; }
+.ct-lobby-modal > p { margin: 0; }
+.ct-copy-row .ct-share { margin: 4px 0 0; }
+.ct-copy-mono { color: var(--accent); letter-spacing: 0.02em; }
+.ct-lobby-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+.ct-lobby-facts dt { color: var(--muted); }
+.ct-lobby-facts dd { margin: 0; overflow-wrap: anywhere; }
+.ct-lobby-modal .ct-mode-head h3 { margin: 6px 0; }
 .ct-waiting-head { display: flex; gap: 8px; align-items: center; padding: 8px 10px 6px 6px; }
 .ct-waiting-toggle { background: none; border-color: transparent; color: var(--accent); padding: 2px 8px; font-size: 1rem; min-height: 0; }
 .ct-waiting-title { flex: 1; min-width: 0; }
@@ -142,7 +201,7 @@
 .ct-waiting-title > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ct-waiting-title h2 { margin: 0; font-size: 1.15rem; color: var(--accent); font-weight: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ct-waiting-leave { flex: none; }
-.ct-waiting-actions { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 0 12px 10px; border-bottom: 1px solid var(--border); }
+.ct-waiting-actions { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 0 12px 2px; } /* (2026-12-20) no divider: the details below it moved out */
 .ct-waiting-actions > button { flex: 1 1 auto; padding: 8px 12px; }
 .ct-waiting-status { flex: 1 1 100%; margin: 0; }
 button.ct-ready-on { border-color: #3d6b3a; color: #bfe0b9; }
@@ -169,10 +228,12 @@ button.ct-ready-on { border-color: #3d6b3a; color: #bfe0b9; }
 .ct-waiting-newbie > span { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--accent); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; flex: none; font-size: 0.8rem; }
 .ct-notice { margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
 @media (max-width: 640px) {
-  .ct-waiting {
+  .ct-waiting, .ct-waiting[role='dialog'] {
     top: calc(8px + var(--safe-top)); left: calc(8px + var(--safe-left)); right: calc(8px + var(--safe-right));
     width: auto; max-height: calc(100dvh - 210px);
   }
+  /* phones: the player list sits mid-right, under the top sheet (it starts hidden there) */
+  .ct-players { top: 38dvh; z-index: 23; width: min(320px, calc(100vw - 24px)); max-height: max(200px, calc(62dvh - 260px)); }
 }
 .ct-members { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .ct-member { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel-raised); flex-wrap: wrap; margin-bottom: 8px; }

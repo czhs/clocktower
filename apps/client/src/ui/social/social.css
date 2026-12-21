@@ -79,6 +79,11 @@
 .cts-touch .cts-swatch.art { max-width: none; height: 44px; }
 .cts-touch .cts-small { padding: 7px 6px; font-size: 13px; }
 .cts-touch .cts-hint { bottom: 54px; }
+/* waiting room: the character button sits above the pin button, the hint goes above both */
+.cts-has-char .cts-hint { bottom: 90px; }
+.cts-touch.cts-has-char .cts-hint { bottom: 106px; }
+.cts-toggle.cts-char { border-color: var(--accent, #d5b56a); box-shadow: 0 0 0 2px #3a2a10, 0 3px 10px #000a; }
+.cts-toggle.cts-char .ct-cast-portrait { border-radius: 50%; }
 
 /* long-press radial */
 .cts-radial { position: fixed; z-index: 60; width: 0; height: 0; pointer-events: none; }

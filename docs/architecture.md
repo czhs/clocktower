@@ -290,7 +290,7 @@ visits player B (modulo timestamps).
 - 2026-12-15 (talk modes: normal / whispering, chat bubbles, talk outlines; local branch, not deployed).
   - **Protocol:**
     - `talkShared.ts` (zod-free, in the browser entry): `TALK {whisperRadiusTiles 3, whisperMarginPx 8, bubbleMs 5000, maxBubbles 3, speakingTtlMs 8000, speakingRefreshMs 3000}` and `whisperRadiusPx(tileSize)`.
-    - `talk.ts`: C2S `talk:mode {whisper}` (limit 6, 2/s) and `talk:speaking {on}` (limit 10, 3/s). S2C `talk:state {whisper, active, near[]}`, `talk:whisperers {talking[]}` and `chat:hidden {pid, id, at}`.
+    - `talk.ts`: C2S `talk:mode {whisper}` (limit 6, 2/s) and `talk:speaking {on}` (limit 10, 3/s). S2C `talk:state {whisper, active, near[]}`, `talk:whisperers {talking[], heard[]}` and `chat:hidden {pid, id, at}`.
     - `ChatMessage.whisper?: true`.
   - **Server (`apps/server/src/talk`, one per GameRoom):**
     - Whispering is in effect only outdoors and outside the night phases. Indoors and at night it is normal talk.
@@ -298,7 +298,7 @@ visits player B (modulo timestamps).
     - Every other connected member who can see the sender (`SocialModule.canSee`, now on the interface) gets `chat:hidden`. It carries no text. A Storyteller's lines never produce `chat:hidden`.
     - The audience is fixed when the line is sent. Walking into range later never reveals an earlier line.
     - `talk:state` goes only to the member it describes. Its `near` list drives the voice permissions.
-    - `talk:whisperers` lists, to each viewer, the whisperers who are talking (the client reports `talk:speaking`). It lists only whisperers the viewer can see and is out of range of. It is recomputed every 80 ms.
+    - `talk:whisperers` tells each viewer who is talking (every client reports `talk:speaking` in either mode, holding 'off' 700 ms). Only talkers the viewer can see are listed. `talking` = whisperers out of the viewer's range (yellow). `heard` (2026-12-20) = talkers the viewer may hear: normal talk in its acoustic zone, or a whisperer with it in range (green outline + glyph, merged with the voice connection's speakers). So viewers who have not joined voice still see who talks. Recomputed every 80 ms, sent on change.
   - **Voice:** a whisperer's client sets LiveKit publisher subscription permissions to exactly `near` (nobody while waiting for the first list). The LiveKit server enforces them, so listeners out of range cannot subscribe to the whisperer's microphone. Speaking indicators count only subscribed tracks.
   - **Client:**
     - `apps/client/src/talk` holds `talkStore` (the choice persists in sessionStorage `ct.whisper` and is re-sent on every connect).

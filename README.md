@@ -68,8 +68,10 @@ npm exec --yes --package=node@24 --package=pnpm@10.34.7 -- pnpm preview:local
 - Chat shows as speech bubbles over the speaker: each line is its own bubble for 5 s, up to 3 per
   person (a 4th pops the topmost). Press T to whisper: outdoors by day only people within 3 steps hear
   and read you, and others see "…". Indoors and at night it is normal talk. Enter opens chat.
+- Press Tab (or click the stripe on its right edge) to hide or show the waiting-room sheet. The player list on the right hides with P. Share (code and link) and Lobby settings are buttons in the top-right toolbar (Share · Lobby · Rules · ⚙ · ?).
+- In the waiting room, the round button with your character (bottom right, above the pin button) opens the character picker. The pin button shows your pin colour.
 - Talking outlines: green for everyone you hear and for yourself while your mic is live, amber for a whisperer you can
-  see but are out of range of.
+  see but are out of range of. The server relays who is talking, so players who have not joined voice see them too.
 - Voice and text stay within the current area in every phase, including the waiting room and
   after a game: the square, or the cottage you are in. There is no direct-message inbox.
 - Walk indoors with WASD/arrows or tap the floor. Walk down through the doorway, use Leave, or press

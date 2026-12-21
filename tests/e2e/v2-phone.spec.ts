@@ -1,6 +1,6 @@
 // v2 phone checks (e2e): 390x844 portrait and 844x390 landscape touch phones, through the real UI.
 //   joining   sign up on the phone (character picker), open the share link, Ready
-//   picking   "Choose your character" at sign-up; "Change character…" in the waiting room; a second
+//   picking   "Choose your character" at sign-up; the dock's round "Change character" button in the waiting room; a second
 //             phone that picked the SAME character is given a free one in this lobby (no duplicates)
 //             and sees the first phone's character as "taken by …"
 //   cottages  tap a cottage to walk there and go in (tap the ground first when it is off screen);
@@ -117,7 +117,7 @@ test('v2 phones: join, pick a character, tap into a cottage, Leave (portrait + l
     // change character in the waiting room
     const showDetails = sheetP.getByRole('button', { name: 'Show lobby details' });
     if (await showDetails.count()) await showDetails.tap();
-    await sheetP.getByRole('button', { name: /Change character/ }).tap();
+    await P.page.getByRole('button', { name: 'Change character', exact: true }).tap();
     const lobbyPicker = P.page.getByRole('radiogroup', { name: 'Choose your character for this lobby' });
     await expect(lobbyPicker).toBeVisible();
     const target = lobbyPicker.getByRole('radio').nth(9);
@@ -127,7 +127,7 @@ test('v2 phones: join, pick a character, tap into a cottage, Leave (portrait + l
     await P.tap.until(() => myPreset(P) === targetId, 15_000, 'lobby confirms the new character');
     await expect(target).toHaveAttribute('aria-checked', 'true');
     await shot(P.page, 'phone-portrait-change-character');
-    await sheetP.getByRole('button', { name: 'Done' }).tap();
+    await P.page.getByRole('dialog', { name: 'Change character' }).getByRole('button', { name: 'Done' }).tap();
     const pChar = myPreset(P)!;
     notes.push(`P picked ${P.character} at sign-up, switched to ${pChar} in the lobby`);
 
@@ -145,7 +145,7 @@ test('v2 phones: join, pick a character, tap into a cottage, Leave (portrait + l
     notes.push(`Q picked ${Q.character} (P's) at sign-up -> given ${myPreset(Q)} in this lobby`);
     const showQ = sheetQ.getByRole('button', { name: 'Show lobby details' });
     if (await showQ.count()) await showQ.tap();
-    await sheetQ.getByRole('button', { name: /Change character/ }).tap();
+    await Q.page.getByRole('button', { name: 'Change character', exact: true }).tap();
     const qPicker = Q.page.getByRole('radiogroup', { name: 'Choose your character for this lobby' });
     const pTile = qPicker.locator(`[role="radio"][data-cast="${pChar}"]`);
     await expect(pTile).toHaveAttribute('aria-disabled', 'true');
@@ -155,7 +155,7 @@ test('v2 phones: join, pick a character, tap into a cottage, Leave (portrait + l
     await Q.page.waitForTimeout(1500);
     expect(myPreset(Q), 'tapping a taken character does not take it').not.toBe(pChar);
     await shot(Q.page, 'phone-landscape-taken-character');
-    await sheetQ.getByRole('button', { name: 'Done' }).tap();
+    await Q.page.getByRole('dialog', { name: 'Change character' }).getByRole('button', { name: 'Done' }).tap();
 
     // three fillers
     const fillers: Player[] = [];

@@ -27,7 +27,7 @@
 // one texture upload, once. Low tier: the glyph doesn't animate.
 import type * as Phaser from 'phaser';
 import { voicePresence } from '../../voice/VoiceClient';
-import { talkStore } from '../../talk';
+import { speakingNow, talkStore } from '../../talk';
 import type { RenderTier } from './tier';
 import { readTalkOutlineMode, type TalkOutlineMode } from './talkingPref';
 
@@ -229,7 +229,9 @@ export function createTalkingLayer(scene: Phaser.Scene, ctx: TalkingCtx): Talkin
   /** Outline images in use, by pid; spare ones are pooled hidden. */
   const live = new Map<string, Phaser.GameObjects.Image>();
   const pool: Phaser.GameObjects.Image[] = [];
-  let speaking: string[] = voicePresence.get().speaking;
+  // voice speakers + the server-relayed ones (talk:whisperers.heard: seen even without voice joined)
+  const readSpeaking = () => speakingNow(voicePresence.get().speaking, talkStore.get().heardTalking);
+  let speaking: readonly string[] = readSpeaking();
   let selfTx = voicePresence.get().selfTransmitting;
   let glyphKey = '';
   let mode = readTalkOutlineMode();
@@ -237,11 +239,12 @@ export function createTalkingLayer(scene: Phaser.Scene, ctx: TalkingCtx): Talkin
   let whispering: string[] = talkStore.get().whisperTalking;
   const offs = [
     voicePresence.subscribe((p) => {
-      speaking = p.speaking;
+      speaking = readSpeaking();
       selfTx = p.selfTransmitting;
     }),
     talkStore.subscribe((t) => {
       whispering = t.whisperTalking;
+      speaking = readSpeaking();
     }),
   ];
 

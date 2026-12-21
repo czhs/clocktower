@@ -1,10 +1,11 @@
 // Emote + pin dock (HUD), the touch long-press radial and the pin tooltip (social-client agent).
 // Mounted by GameScreen. The in-world half lives in apps/client/src/game/social.
 //
-//   dock     bottom-right, one small button (your pin colour + your character) that opens a compact
+//   dock     bottom-right, one small button (your pin, in its colour) that opens a compact
 //            strip: 👉 Point / 📍 Pin (arm the next tap), 8 colour swatches (remembered), clear mine,
 //            the Storyteller's clear all, and the shortcuts. Never needed: right-click / F / long-press
-//            work without it.
+//            work without it. In the waiting room a same-size button above it (your character) opens the
+//            waiting room's character picker dialog.
 //   radial   touch long-press: two round buttons above the finger (slide + lift, or tap)
 //   tooltip  "<name>'s pin on <target>" over the hovered pin
 import { useEffect, useState } from 'preact/hooks';
@@ -18,6 +19,7 @@ import { socialActions, socialHover, socialInfo, socialMode, socialRadial } from
 import './social.css';
 import { PieMenu, SpriteIcon, useSocialArt, type SpriteFrame } from './PieMenu';
 import { useV3Skin } from '../common/v3skinLobby';
+import { openLobbyDialog } from '../lobby/lobbyUi';
 
 const OPEN_KEY = 'ct.social.dockOpen';
 
@@ -79,7 +81,9 @@ function Dock({ conn, touch }: { conn: RoomConnection; touch: boolean }) {
   const [hint, setHint] = useState(() => readFlag(HINT_KEY) !== '1');
   const meM = lobby?.members.find((m) => m.pid === lobby.youPid);
   const st = stView || meM?.role === 'storyteller';
-  const character = st ? 'storyteller' : meM ? castIdFor(meM.pid, meM.cosmetics.preset) : null;
+  /** The lobby character you picked (the Storyteller keeps one for when they give up the seat). */
+  const character = meM ? castIdFor(meM.pid, meM.cosmetics.preset) : null;
+  const waiting = lobby?.lobby.phase === 'waiting' && !stView;
   /** (v2.2) Only Nick Song gets the 'nick-face' emote (the server checks the same lobby character). */
   const nick = !st && meM?.cosmetics.preset === NICK_FACE_CHARACTER;
   const color = mode.color;
@@ -149,7 +153,7 @@ function Dock({ conn, touch }: { conn: RoomConnection; touch: boolean }) {
   const armed = mode.mode !== 'idle';
 
   return (
-    <div class={`cts-dock${touch ? ' cts-touch' : ''}${open ? ' cts-open' : ''}`} style={place ? { right: `calc(${place.right}px + var(--safe-right, 0px))`, bottom: `calc(${place.bottom}px + var(--safe-bottom, 0px))` } : undefined}>
+    <div class={`cts-dock${touch ? ' cts-touch' : ''}${open ? ' cts-open' : ''}${waiting && character ? ' cts-has-char' : ''}`} style={place ? { right: `calc(${place.right}px + var(--safe-right, 0px))`, bottom: `calc(${place.bottom}px + var(--safe-bottom, 0px))` } : undefined}>
       {armed && (
         <div class="cts-armed" role="status">
           <span>{mode.mode === 'point' ? (touch ? 'Tap what to point at' : 'Click what to point at') : touch ? 'Tap where to drop your pin' : 'Click where to drop your pin'}</span>
@@ -213,6 +217,11 @@ function Dock({ conn, touch }: { conn: RoomConnection; touch: boolean }) {
           </p>
         </div>
       )}
+      {waiting && character && !open && (
+        <button type="button" class="cts-toggle cts-char" aria-label="Change character" title="Change character" onClick={() => openLobbyDialog('character')}>
+          {has(`icon_${character}`) ? <SheetIcon art={art} frame={`icon_${character}`} scale={touch ? 3 : 2} /> : <CastPortrait id={character} size={touch ? 30 : 24} crop="bust" />}
+        </button>
+      )}
       <button
         type="button"
         class="cts-toggle"
@@ -222,14 +231,7 @@ function Dock({ conn, touch }: { conn: RoomConnection; touch: boolean }) {
         style={{ borderColor: hex.fill, boxShadow: `0 0 0 2px ${hex.dark}, 0 3px 10px #000a` }}
         onClick={toggle}
       >
-        {character && has(`icon_${character}`) ? (
-          <SheetIcon art={art} frame={`icon_${character}`} scale={touch ? 3 : 2} />
-        ) : character ? (
-          <CastPortrait id={character} size={touch ? 30 : 24} crop="bust" />
-        ) : (
-          <span aria-hidden="true">📍</span>
-        )}
-        <span class="cts-toggle-pin" style={{ background: hex.fill, borderColor: hex.dark }} aria-hidden="true" />
+        <PinGlyph art={art} color={color} big />
       </button>
       {hint && !open && (
         <div class="cts-hint" role="status">

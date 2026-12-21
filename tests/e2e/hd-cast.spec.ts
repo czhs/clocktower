@@ -43,14 +43,14 @@ test('brianbi can be picked and is drawn from the HD sheet in town, indoors and 
     await tap.until(() => me());
 
     // The real picker: brianbi is a villager tile, drawn smoothed from the HD sheet.
-    await page.getByRole('button', { name: /Change character/ }).click();
+    await page.getByRole('button', { name: 'Change character', exact: true }).click();
     const tile = page.getByRole('radio', { name: /^brianbi/ });
     await tile.click();
     await tap.until(() => (tap.last('lobby:view')?.members as { pid: string; cosmetics: { preset?: string } }[] | undefined)?.find((m) => m.pid === pid)?.cosmetics.preset === 'brianbi');
     await expect(page.getByText('You are brianbi now.')).toBeVisible();
     await page.waitForTimeout(300);
     await page.locator('.ct-lobby-appearance').screenshot({ path: info.outputPath('picker.png') });
-    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('dialog', { name: 'Change character' }).getByRole('button', { name: 'Done' }).click();
     const hide = page.getByRole('button', { name: 'Hide lobby details', exact: true });
     if (await hide.isVisible()) await hide.click();
     await page.waitForTimeout(500);

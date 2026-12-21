@@ -6,9 +6,10 @@ import { z } from 'zod';
 export const TalkModeMsg = z.object({ whisper: z.boolean() });
 
 /**
- * C2S `talk:speaking`: a whispering member is talking (on) / stopped (off). Sent on change and
- * refreshed every TALK.speakingRefreshMs while on. The server only uses it to tell the people who
- * can see a whisperer but cannot hear them that the whisperer is talking (yellow outline).
+ * C2S `talk:speaking`: the member is talking (on) / stopped (off), in either talk mode. Sent on
+ * change and refreshed every TALK.speakingRefreshMs while on. The server relays it in
+ * `talk:whisperers` to the people who can see the speaker, so the talking outline and glyph show
+ * even for a viewer who has not joined voice (the voice connection is then the only other source).
  */
 export const TalkSpeakingMsg = z.object({ on: z.boolean() });
 
@@ -26,11 +27,14 @@ export interface TalkState {
 }
 
 /**
- * S2C `talk:whisperers`: the whispering members this viewer can see who are talking right now
- * (sent on change). The client outlines them yellow unless it hears them (then green).
+ * S2C `talk:whisperers` (sent on change), about the members this viewer can see who are talking now:
+ *   talking  whisperers it cannot hear (out of range): yellow outline, no glyph.
+ *   heard    talkers it may hear (normal talk in its acoustic zone, or a whisperer with it in range):
+ *            green outline + talking glyph, whether or not the viewer has joined voice.
  */
 export interface TalkWhisperers {
   talking: string[];
+  heard: string[];
 }
 
 /**

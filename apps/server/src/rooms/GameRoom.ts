@@ -100,7 +100,7 @@ const MESSAGE_LIMITS: Record<string, { capacity: number; refillPerSec: number }>
   'voice:status': { capacity: 2, refillPerSec: 1 }, // <= 1/s sustained
   'voice:announce': { capacity: 2, refillPerSec: 2 }, // <= 2/s
   'talk:mode': { capacity: 6, refillPerSec: 2 }, // (talk modes) T key toggles
-  'talk:speaking': { capacity: 10, refillPerSec: 3 }, // (talk modes) whisperer talking on / off + 3 s refresh
+  'talk:speaking': { capacity: 10, refillPerSec: 3 }, // (talk modes) talking on / off (any mode, the client holds 'on' 700 ms) + 3 s refresh
   'story:pamphlets': { capacity: 3, refillPerSec: 0.1 }, // (v2.3 VOICE-11) re-sends every pamphlet: 1 per 10 s
   default: { capacity: 20, refillPerSec: 10 },
 };

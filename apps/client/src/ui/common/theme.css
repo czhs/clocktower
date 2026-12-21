@@ -144,31 +144,31 @@ button.ct-link.ct-danger { color: var(--danger); }
 }
 
 /* Framed buttons inside ux-owned screens (link-style, tab, toggle and tile buttons keep their own look). */
-:is(.ct-auth, .ct-home, .ct-waiting, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
+:is(.ct-auth, .ct-home, .ct-waiting, .ct-players, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
   button:not(.ct-link, .ct-preset, .ct-waiting-toggle, .ct-chat-min, .ct-help-close, .ct-waiting-newbie, [role='tab'], [role='radio'], .ct-danger-btn) {
   border-color: transparent; background-color: transparent;
   border-image: url('/art/ui/button.png') 6 fill / 6px / 0 stretch; image-rendering: pixelated;
 }
-:is(.ct-auth, .ct-home, .ct-waiting, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
+:is(.ct-auth, .ct-home, .ct-waiting, .ct-players, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
   button:not(.ct-link, .ct-preset, .ct-waiting-toggle, .ct-chat-min, .ct-help-close, .ct-waiting-newbie, [role='tab'], [role='radio'], .ct-danger-btn):hover:not(:disabled) {
   border-image-source: url('/art/ui/button-hover.png'); background-color: transparent;
 }
 /* Primary actions keep the CSS ochre/gold treatment: button-primary.png has 5 transparent rows at the
    top, so it cannot be 9-sliced (reported to assets). */
-:is(.ct-auth, .ct-home, .ct-waiting, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
+:is(.ct-auth, .ct-home, .ct-waiting, .ct-players, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
   button.primary:not(.ct-link) {
   border-image: none; border-color: var(--accent); background-color: var(--accent-deep); color: #f6ecd2; image-rendering: auto;
 }
-:is(.ct-auth, .ct-home, .ct-waiting, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
+:is(.ct-auth, .ct-home, .ct-waiting, .ct-players, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
   button.primary:not(.ct-link):hover:not(:disabled) { border-image: none; background-color: #7a5f38; border-color: #e6c97a; }
-:is(.ct-auth, .ct-home, .ct-waiting, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
+:is(.ct-auth, .ct-home, .ct-waiting, .ct-players, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
   button.primary:not(.ct-link):disabled { background-color: #3a3226; border-color: #6b5a3a; color: #a99d84; filter: none; }
-:is(.ct-auth, .ct-home, .ct-waiting, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
+:is(.ct-auth, .ct-home, .ct-waiting, .ct-players, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
   button:not(.ct-link):disabled { filter: saturate(0.4) brightness(0.8); }
-:is(.ct-auth, .ct-home, .ct-waiting, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
+:is(.ct-auth, .ct-home, .ct-waiting, .ct-players, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
   button[aria-pressed='true']:not(.ct-link, .primary) { filter: sepia(0.5) brightness(1.15); }
-:is(.ct-auth, .ct-home, .ct-waiting, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
-  button:not(.ct-link) { padding-left: 14px; padding-right: 14px; }
+:is(.ct-auth, .ct-home, .ct-waiting, .ct-players, .ct-modal, .ct-help-foot, .ct-chat-form, .screen.center, .ct-toolbar, .ct-admin, .ct-art-buttons)
+  button:not(.ct-link, .ct-waiting-stripe) { padding-left: 14px; padding-right: 14px; }
 
 /* 16x16 icons, rendered at integer sizes. */
 .ct-icon { display: inline-block; width: 16px; height: 16px; image-rendering: pixelated; vertical-align: -3px; flex: none; }

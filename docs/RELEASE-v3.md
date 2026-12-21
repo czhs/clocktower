@@ -23,6 +23,15 @@ Status: **not gated and no deploy recorded** (2026-12-15). Prod's last recorded 
   - **Chat bubbles:** each line is its own bubble for 5 seconds, up to 3 over a head. You always see your own bubbles, also as the Storyteller. A newer line pushes the older ones up, and a 4th pops the topmost with a poof. A line is readable only by people who could read it when it was sent.
   - **Talking outlines:** green for everyone you hear, and for yourself whenever your mic is live. Amber for a whisperer you can see but are out of range of. Walking into range turns the outline green and you hear them at once.
 
+- **Hideable waiting room** (2026-12-20): Tab (or clicking the framed stripe on its right edge) slides the whole waiting-room sheet away to a thin stripe at the screen edge with a ▸ arrow. Tab or the stripe brings it back. The choice is kept per tab. Tab is ignored while typing or in a dialog, and Shift+Tab still moves focus.
+- **Waiting room split up** (2026-12-20): the top-left sheet keeps only the lobby name, Leave and the main buttons. The rest moved:
+  - **Share** (toolbar, top right) opens a centred dialog with the lobby code and the link, each with a Copy button.
+  - **Lobby** (toolbar) opens a centred dialog with name, description, script, seats, Storyteller or automatic (with timings and storyline), and the chat filter. Only the host can edit; others see them read-only.
+  - **Player list:** a panel on the right with the Storyteller, the players and their host and moderation tools, start blockers and removed players. **P** or its stripe hides it to the right edge. It is as tall as its content, at most down to just above the voice panel, then it scrolls.
+  - **Toolbar order:** Share · Lobby · Rules · ⚙ · ? (the ⚙ and ? glyphs are centred in their buttons).
+  - **Character button:** a round button with your character, the same size as the point / pin button and just above it (waiting room only), opens a centred "Change character" dialog with the picker. The point / pin button now shows the pin in your chosen colour instead of your character.
+- **Fix: talking visible without voice** (2026-12-20): the green talking outline and glyph used to reach only players who had joined voice. The server now relays who is talking to everyone who can see (and may hear) them, so players who never pressed Enable voice see it too.
+- **How to play updated** (2026-12-20): Basics covers chat bubbles, whispering (T or the chat chip, 3 steps outdoors by day, "(whispered)", the "…" bubble) and the waiting-room controls (Share, Lobby, the character button, Tab / P). Voice covers voice whispering and the green / yellow talking outlines. Day & votes mentions whispering outdoors.
 - **Local preview voice** (2026-12-16): `docker compose up` also starts a dev-mode LiveKit server on 127.0.0.1 (ports 7880, 7881/tcp, 7882/udp), and the app shares its network. Voice works in the local preview without any account. The `CT_LOCAL_LIVEKIT_*` variables still point it elsewhere.
 
 ## Known issues (unreleased)

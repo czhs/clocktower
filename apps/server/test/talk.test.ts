@@ -133,45 +133,66 @@ describe('talk modes: whispering outdoors', () => {
   });
 });
 
-describe('talk modes: who sees a whisperer talk (yellow outline)', () => {
-  it('lists a talking whisperer only to those who see but cannot hear them', () => {
+describe('talk modes: who sees someone talk (outlines, voice joined or not)', () => {
+  it('normal talk: everyone in the zone who sees the talker gets them in `heard` (green)', () => {
+    const t = setup(town(), { hidden: [['far', 'a']] });
+    t.talk.handle('a', 'talk:speaking', { on: true });
+    t.advance(100);
+    t.talk.tick(t.now());
+    expect(t.last('near', 'talk:whisperers')).toEqual({ talking: [], heard: ['a'] });
+    expect(t.last('st', 'talk:whisperers')).toEqual({ talking: [], heard: ['a'] });
+    expect(t.last('far', 'talk:whisperers')).toBeUndefined(); // cannot see them: learns nothing
+    expect(t.last('inside', 'talk:whisperers')).toBeUndefined(); // another zone, cannot see the street
+    expect(t.last('a', 'talk:whisperers')).toBeUndefined(); // never about yourself
+    t.talk.handle('a', 'talk:speaking', { on: false });
+    t.advance(100);
+    t.talk.tick(t.now());
+    expect(t.last('near', 'talk:whisperers')).toEqual({ talking: [], heard: [] });
+  });
+
+  it('whispering: in range is `heard` (green), seen out of range is `talking` (yellow)', () => {
     const t = setup(town());
     t.talk.handle('a', 'talk:mode', { whisper: true });
     t.talk.handle('a', 'talk:speaking', { on: true });
     t.advance(100);
     t.talk.tick(t.now());
-    expect(t.last('far', 'talk:whisperers')).toEqual({ talking: ['a'] });
-    expect(t.last('st', 'talk:whisperers')).toEqual({ talking: ['a'] });
-    expect(t.last('near', 'talk:whisperers')).toBeUndefined(); // in range: hears the voice itself
+    expect(t.last('far', 'talk:whisperers')).toEqual({ talking: ['a'], heard: [] });
+    expect(t.last('st', 'talk:whisperers')).toEqual({ talking: ['a'], heard: [] });
+    expect(t.last('near', 'talk:whisperers')).toEqual({ talking: [], heard: ['a'] });
     expect(t.last('inside', 'talk:whisperers')).toBeUndefined(); // cannot see the street
     expect(t.last('a', 'talk:whisperers')).toBeUndefined();
-    // walking into range drops them from the list at once
+    // walking into range moves them to `heard` at once
     t.people.far!.x = 100;
     t.people.far!.y = 110;
     t.advance(100);
     t.talk.tick(t.now());
-    expect(t.last('far', 'talk:whisperers')).toEqual({ talking: [] });
-    // stops talking / the report expires
+    expect(t.last('far', 'talk:whisperers')).toEqual({ talking: [], heard: ['a'] });
+    // stops talking
     t.talk.handle('a', 'talk:speaking', { on: false });
     t.advance(100);
     t.talk.tick(t.now());
-    expect(t.last('st', 'talk:whisperers')).toEqual({ talking: [] });
+    expect(t.last('st', 'talk:whisperers')).toEqual({ talking: [], heard: [] });
   });
 
-  it('ignores talk:speaking from someone not whispering, and expires a stale report', () => {
+  it('a whisperer indoors is normal talk: the room hears them', () => {
+    const t = setup({ ...town(), b: { x: 300, y: 300, loc: 'tavern' } });
+    t.talk.handle('inside', 'talk:mode', { whisper: true });
+    t.talk.handle('inside', 'talk:speaking', { on: true });
+    t.advance(100);
+    t.talk.tick(t.now());
+    expect(t.last('b', 'talk:whisperers')).toEqual({ talking: [], heard: ['inside'] });
+    expect(t.last('a', 'talk:whisperers')).toBeUndefined();
+  });
+
+  it('expires a stale report (no refresh)', () => {
     const t = setup(town());
     t.talk.handle('a', 'talk:speaking', { on: true });
     t.advance(100);
     t.talk.tick(t.now());
-    expect(t.sent.some((m) => m.type === 'talk:whisperers')).toBe(false);
-    t.talk.handle('a', 'talk:mode', { whisper: true });
-    t.talk.handle('a', 'talk:speaking', { on: true });
-    t.advance(100);
-    t.talk.tick(t.now());
-    expect(t.last('far', 'talk:whisperers')).toEqual({ talking: ['a'] });
+    expect(t.last('near', 'talk:whisperers')).toEqual({ talking: [], heard: ['a'] });
     t.advance(TALK.speakingTtlMs + 1);
     t.talk.tick(t.now());
-    expect(t.last('far', 'talk:whisperers')).toEqual({ talking: [] });
+    expect(t.last('near', 'talk:whisperers')).toEqual({ talking: [], heard: [] });
   });
 
   it('forgets a member who left', () => {

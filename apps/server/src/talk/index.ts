@@ -13,7 +13,10 @@
 //     live set, so whoever hears the voice also reads the text.
 //   - Everyone else who can see the sender (world visibility, social canSee) gets `chat:hidden` per line
 //     ("…" bubble, never the text) and, while the whisperer talks (`talk:speaking`), the whisperer's pid
-//     in `talk:whisperers` (yellow outline; the in-range listeners are left out: they hear the voice). Members who can't see the sender learn nothing.
+//     in `talk:whisperers.talking` (yellow outline). Members who can't see the sender learn nothing.
+//   - `talk:speaking` comes from every talker, whispering or not: `talk:whisperers.heard` lists, per viewer,
+//     the visible talkers it may hear (normal talk in its acoustic zone, or a whisperer with it in range), so
+//     the green outline and talking glyph show even for viewers who have not joined voice.
 // Secrecy: `talk:state` goes only to the member it describes; `talk:whisperers` only lists people the
 // viewer can see; `chat:hidden` carries no text. The Storyteller's own lines (scope 'storyteller') never
 // bubble, so no "…" is sent for them.
@@ -53,7 +56,7 @@ export interface TalkModule {
 
 interface State {
   whisper: boolean;
-  /** Talking (whisperers only) until this time. */
+  /** Talking (`talk:speaking`, any mode) until this time. */
   speakingUntil: number;
   /** Current in-range set (while active), for the hysteresis. */
   near: Set<string>;
@@ -118,7 +121,6 @@ export function createTalkModule(host: RoomHost, deps: TalkDeps): TalkModule {
     if (!s) return;
     const active = isActive(pid);
     s.near = active ? nearOf(pid, s.near) : new Set();
-    if (!active) s.speakingUntil = 0;
     const near = [...s.near].sort();
     const key = `${s.whisper ? 1 : 0}|${active ? 1 : 0}|${near.join(',')}`;
     if (!force && key === s.sent) return;
@@ -126,18 +128,30 @@ export function createTalkModule(host: RoomHost, deps: TalkDeps): TalkModule {
     host.send(pid, 'talk:state', { whisper: s.whisper, active, near });
   }
 
-  /** Send every viewer the whisperers it can see but cannot hear that talk right now (on change). */
+  /** Send every viewer the talkers it can see right now, split into heard / whispering out of range (on change). */
   function sendWhisperers(now: number) {
-    const talking: string[] = [];
-    for (const [pid, s] of states) if (s.speakingUntil > now && host.member(pid)?.connected && isActive(pid)) talking.push(pid);
+    /** talker -> who may hear them now (whisper range while whispering, else the acoustic zone) */
+    const talkers = new Map<string, ReadonlySet<string>>();
+    for (const [pid, s] of states) {
+      if (s.speakingUntil <= now || !host.member(pid)?.connected) continue;
+      talkers.set(pid, isActive(pid) ? s.near : new Set(deps.zoneAudience(pid)));
+    }
     for (const v of host.members()) {
       if (!v.connected) continue;
-      // in range: the viewer hears the voice itself (green outline from the voice client), not listed here
-      const list = talking.filter((w) => w !== v.pid && !states.get(w)!.near.has(v.pid) && deps.canSee(v.pid, w)).sort();
-      const key = list.join(',');
-      if ((viewerSent.get(v.pid) ?? '') === key) continue;
+      const talking: string[] = [];
+      const heard: string[] = [];
+      for (const [t, hearers] of talkers) {
+        if (t === v.pid || !deps.canSee(v.pid, t)) continue;
+        if (hearers.has(v.pid)) heard.push(t);
+        else if (isActive(t)) talking.push(t); // a whisperer out of range: yellow
+        // normal talk out of earshot (e.g. the Storyteller seeing into another room): nothing
+      }
+      talking.sort();
+      heard.sort();
+      const key = `${talking.join(',')}|${heard.join(',')}`;
+      if ((viewerSent.get(v.pid) ?? '|') === key) continue;
       viewerSent.set(v.pid, key);
-      host.send(v.pid, 'talk:whisperers', { talking: list });
+      host.send(v.pid, 'talk:whisperers', { talking, heard });
     }
   }
 
@@ -167,12 +181,10 @@ export function createTalkModule(host: RoomHost, deps: TalkDeps): TalkModule {
       if (type === 'talk:mode') {
         const s = state(pid);
         s.whisper = (msg as C2SParsed<'talk:mode'>).whisper;
-        if (!s.whisper) s.speakingUntil = 0;
         refresh(pid, true);
         return;
       }
-      const s = states.get(pid);
-      if (!s?.whisper) return;
+      const s = state(pid);
       s.speakingUntil = (msg as C2SParsed<'talk:speaking'>).on ? host.now() + TALK.speakingTtlMs : 0;
     },
 
