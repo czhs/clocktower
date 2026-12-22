@@ -58,6 +58,7 @@ import { createGameModule } from '../game/index.js';
 import { createWorldModule } from '../world/index.js';
 import { createVoiceModule, ipKeyFromJoin, noteVoiceMemberIp } from '../voice/index.js';
 import { createSocialModule } from '../social/index.js'; // (v2, social-server)
+import { createTalkModule, type TalkModule } from '../talk/index.js'; // (talk modes) normal / whispering
 import { buildRecordSafely, handleStoryMessage, writeAbandoned, writeFinished, type AbandonReason, type MatchMeta } from '../records/index.js'; // (records)
 import { createNotebookService, notebookStoreFor, type NotebookService } from '../notebook/index.js'; // (v2, notebook)
 import type { GameModule, Logger, RoomEvent, RoomHost, RoomMember, SocialModule, VoiceModule, WorldModule } from './modules.js';
@@ -98,6 +99,8 @@ const MESSAGE_LIMITS: Record<string, { capacity: number; refillPerSec: number }>
   'chat:send': { capacity: 6, refillPerSec: 2 }, // (v2.3) burst 6; mirrored by the client's CHAT_BUCKET
   'voice:status': { capacity: 2, refillPerSec: 1 }, // <= 1/s sustained
   'voice:announce': { capacity: 2, refillPerSec: 2 }, // <= 2/s
+  'talk:mode': { capacity: 6, refillPerSec: 2 }, // (talk modes) T key toggles
+  'talk:speaking': { capacity: 10, refillPerSec: 3 }, // (talk modes) talking on / off (any mode, the client holds 'on' 700 ms) + 3 s refresh
   'story:pamphlets': { capacity: 3, refillPerSec: 0.1 }, // (v2.3 VOICE-11) re-sends every pamphlet: 1 per 10 s
   default: { capacity: 20, refillPerSec: 10 },
 };
@@ -211,6 +214,8 @@ export class GameRoom extends Room<any, any, RoomUserData, RoomAuthData> {
   private social!: SocialModule;
   /** (v2, notebook) private per-game notebooks: owner-only, keyed by (matchId, accountId); limits inside. */
   private notebook!: NotebookService;
+  /** (talk modes) normal / whispering; per room (a member's choice survives a rematch). */
+  private talk!: TalkModule;
 
   private queue: RoomEvent[] = [];
   private draining = false;
@@ -271,6 +276,11 @@ export class GameRoom extends Room<any, any, RoomUserData, RoomAuthData> {
 
     this.host = this.createHost();
     this.createModules();
+    // (talk modes) reads the CURRENT voice / social modules (both are recreated per match)
+    this.talk = createTalkModule(this.host, {
+      zoneAudience: (pid) => this.voice.audienceOf(pid),
+      canSee: (viewer, target) => this.social.canSee(viewer, target),
+    });
     // (v2, notebook) per room (not per match): it is told the current matchId on every call.
     this.notebook = createNotebookService({
       store: notebookStoreFor(this.services.database),
@@ -881,6 +891,10 @@ export class GameRoom extends Room<any, any, RoomUserData, RoomAuthData> {
         return this.voice.handleStatus(m.pid, msg as C2SParsed<'voice:status'>);
       case 'voice:announce':
         return this.voice.handleAnnounce(m.pid, msg as C2SParsed<'voice:announce'>);
+      // (talk modes) normal / whispering; rules inside talk/index.ts
+      case 'talk:mode':
+      case 'talk:speaking':
+        return this.talk.handle(m.pid, type, msg as C2SParsed<'talk:mode'>);
       case 'ping':
         return this.sendTo(seat, 'pong', { t: Date.now() });
     }
@@ -1024,11 +1038,19 @@ export class GameRoom extends Room<any, any, RoomUserData, RoomAuthData> {
     };
     // Every phase, including waiting and finished: exactly the voice area plus the sender.
     // Cottages are private rooms before/after a match too; there is no lobby-wide bypass.
-    const audience = new Set(this.voice.audienceOf(m.pid));
+    // (talk modes) a whisper outdoors narrows that to the members within whisper range; whoever can see
+    // the sender but not read the line gets a text-free `chat:hidden` ("…" bubble).
+    const route = this.talk.route(m.pid);
+    if (route.whisper) msg.whisper = true;
+    const audience = new Set(route.audience);
     audience.add(m.pid);
     for (const pid of audience) {
       const s = this.seats.get(pid);
       if (s) this.sendTo(s, 'chat:message', pid === m.pid && cid ? { ...msg, cid } : msg); // cid: the sender's own echo only
+    }
+    for (const pid of route.hiddenTo) {
+      const s = this.seats.get(pid);
+      if (s) this.sendTo(s, 'chat:hidden', { pid: m.pid, id: msg.id, at: msg.at });
     }
     this.mod.record(msg, m.accountId, audience); // (v2.3 OPS-6) who received it (report context)
   }
@@ -1139,6 +1161,7 @@ export class GameRoom extends Room<any, any, RoomUserData, RoomAuthData> {
           ['world', this.world],
           ['voice', this.voice],
           ['social', this.social], // (v2, social-server)
+          ['talk', this.talk], // (talk modes)
         ] as const) {
           try {
             mod.onEvent(e);
@@ -1263,6 +1286,7 @@ export class GameRoom extends Room<any, any, RoomUserData, RoomAuthData> {
       ['world', () => this.world.tick(dtMs)],
       ['game', () => this.game.tick(now)],
       ['voice', () => this.voice.tick(now)],
+      ['talk', () => this.talk.tick(now)], // (talk modes)
     ] as const) {
       try {
         fn();

@@ -27,6 +27,7 @@ import { ClockProposeMsg, ClockVoteMsg } from './clock.js';
 import { StoryGetMsg, StoryPamphletsMsg, StoryReleaseMsg, type Pamphlet, type StoryStView } from './story.js';
 import { NotebookLoadMsg, NotebookSaveMsg, type NotebookDataMsg, type NotebookUnavailableMsg } from './notebook.js';
 import { LobbyMuteMsg, LobbyUnbanMsg, ReportPlayerMsg, type ReportAck } from './moderation.js';
+import { TalkModeMsg, TalkSpeakingMsg, type ChatHidden, type TalkState, type TalkWhisperers } from './talk.js';
 
 /**
  * Every client -> server Colyseus message type and its Zod schema. The GameRoom validates
@@ -84,6 +85,9 @@ export const C2S = {
   // voice
   'voice:status': VoiceStatusMsg,
   'voice:announce': VoiceAnnounceMsg,
+  // (talk modes) normal / whispering, see talk.ts + talkShared.ts
+  'talk:mode': TalkModeMsg,
+  'talk:speaking': TalkSpeakingMsg,
   // misc
   ping: EmptyMsg.extend({}).passthrough(),
 } as const;
@@ -115,6 +119,12 @@ export interface S2CMessages {
   /** (v2, notebook) A notebook load/save could not be served (no game / retry later). */
   'notebook:unavailable': NotebookUnavailableMsg;
   'chat:message': ChatMessage;
+  /** (talk modes) A line from someone you can see that you cannot read: draw a "…" bubble. */
+  'chat:hidden': ChatHidden;
+  /** (talk modes) Your own talk mode and, while whispering outdoors, who is in range. Only to you. */
+  'talk:state': TalkState;
+  /** (talk modes) Whisperers you can see who are talking now (yellow outline unless you hear them). */
+  'talk:whisperers': TalkWhisperers;
   /** (v2, records) The Storyteller's story (play-by-play + pamphlet previews). Seated Storyteller ONLY. */
   'story:st': StoryStView;
   /** (v2, records) A pamphlet the Storyteller just released (to everyone in the lobby). */

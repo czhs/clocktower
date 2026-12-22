@@ -30,6 +30,8 @@
 .ct-toolbar button { background: #2a2736f0; box-shadow: 0 3px 12px #0008; padding: 5px 10px; font-size: 13px; min-height: 30px; }
 .ct-tb-glyph { color: var(--accent); }
 .ct-toolbar .ct-tb-icon { width: 32px; padding: 0; font-size: 15px; color: var(--accent); }
+/* the framed-button rule (theme.css) pads every button 14px a side, which pushed the ⚙ / ? glyph off-centre */
+.ct-toolbar button.ct-tb-icon:not(.ct-link) { padding: 0; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
 .ct-toolbar button.primary { background: #665032f0; }
 
 /* Home compass: bottom-centre, between the chat dock and the voice panel. */

@@ -16,4 +16,9 @@ export interface ChatMessage {
   at: number;
   /** (v2.3) Only on the sender's own copy: the `cid` it sent. Never sent to anyone else. */
   cid?: string;
+  /**
+   * (talk modes, additive) The sender was whispering outdoors: only members within whisper range
+   * received this line. Others who can see the sender got a `chat:hidden` instead.
+   */
+  whisper?: true;
 }

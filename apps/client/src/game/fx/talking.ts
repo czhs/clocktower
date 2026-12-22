@@ -5,8 +5,9 @@
 // Draws only for avatars the scene is rendering anyway (`spriteOf` / `anchorOf` return null for
 // anyone hidden), so it can never reveal a position or presence the town doesn't already show.
 //
-//   - the speaking character gets a crisp 1-px OUTLINE hugging its silhouette (pale gold; yourself:
-//     rose while your mic transmits — dimmer while you're silent, full while you speak)
+//   - the speaking character gets a crisp 1-px OUTLINE hugging its silhouette (talk modes: green for
+//     everyone you hear, and yourself whenever your mic transmits; amber
+//     for a whisperer you can see but are out of range of: talkStore.whisperTalking, no glyph for them)
 //   - a small 3-bar sound-wave glyph beside the name label
 //   Outline depth is a player setting (Settings → "Talking outlines", ./talkingPref.ts):
 //     behind (default): y-sorted just under the avatar, so buildings / props in front hide it like
@@ -26,6 +27,7 @@
 // one texture upload, once. Low tier: the glyph doesn't animate.
 import type * as Phaser from 'phaser';
 import { voicePresence } from '../../voice/VoiceClient';
+import { speakingNow, talkStore } from '../../talk';
 import type { RenderTier } from './tier';
 import { readTalkOutlineMode, type TalkOutlineMode } from './talkingPref';
 
@@ -61,8 +63,8 @@ export function outlineDepth(mode: TalkOutlineMode, spriteDepth: number): number
   return mode === 'top' ? DEPTH_TOP : spriteDepth - BEHIND_EPS;
 }
 const DEPTH_GLYPH = 5190;
-const COLOR_TALK = 0xffe7a3; // pale gold
-const COLOR_SELF = 0xff8f8a; // soft rose ("on air")
+const COLOR_TALK = 0x9fe38a; // green: you hear them (TownGame3d RIM_TALK)
+const COLOR_WHISPER = 0xffd24a; // amber: a whisperer you see but can't hear
 const COLOR_EDGE = 0x0b0812; // label stroke
 const PULSE_MS = 900;
 const PULSE_STEPS = 4;
@@ -227,15 +229,24 @@ export function createTalkingLayer(scene: Phaser.Scene, ctx: TalkingCtx): Talkin
   /** Outline images in use, by pid; spare ones are pooled hidden. */
   const live = new Map<string, Phaser.GameObjects.Image>();
   const pool: Phaser.GameObjects.Image[] = [];
-  let speaking: string[] = voicePresence.get().speaking;
+  // voice speakers + the server-relayed ones (talk:whisperers.heard: seen even without voice joined)
+  const readSpeaking = () => speakingNow(voicePresence.get().speaking, talkStore.get().heardTalking);
+  let speaking: readonly string[] = readSpeaking();
   let selfTx = voicePresence.get().selfTransmitting;
   let glyphKey = '';
   let mode = readTalkOutlineMode();
   let modeAt = 0;
-  const off = voicePresence.subscribe((p) => {
-    speaking = p.speaking;
-    selfTx = p.selfTransmitting;
-  });
+  let whispering: string[] = talkStore.get().whisperTalking;
+  const offs = [
+    voicePresence.subscribe((p) => {
+      speaking = readSpeaking();
+      selfTx = p.selfTransmitting;
+    }),
+    talkStore.subscribe((t) => {
+      whispering = t.whisperTalking;
+      speaking = readSpeaking();
+    }),
+  ];
 
   function release(pid: string) {
     const img = live.get(pid);
@@ -279,7 +290,7 @@ export function createTalkingLayer(scene: Phaser.Scene, ctx: TalkingCtx): Talkin
 
   function update() {
     const me = ctx.myPid();
-    if (speaking.length === 0 && !(selfTx && me)) {
+    if (speaking.length === 0 && whispering.length === 0 && !(selfTx && me)) {
       if (live.size || glyphKey !== '') clear();
       return;
     }
@@ -292,11 +303,10 @@ export function createTalkingLayer(scene: Phaser.Scene, ctx: TalkingCtx): Talkin
     const keep = new Set<string>();
     const glyphs: { a: TalkingAnchor; color: number }[] = [];
     let key = `${step}`;
-    const add = (pid: string, self: boolean, talk: boolean) => {
+    const add = (pid: string, _self: boolean, talk: boolean, color = COLOR_TALK) => {
       const spr = ctx.spriteOf(pid);
       if (!spr || !spr.visible) return;
-      const color = self ? COLOR_SELF : COLOR_TALK;
-      if (outline(pid, spr, color, self && !talk ? 0.55 : 1)) keep.add(pid);
+      if (outline(pid, spr, color, 1)) keep.add(pid);
       if (!talk) return;
       const a = ctx.anchorOf(pid);
       if (!a) return;
@@ -304,6 +314,7 @@ export function createTalkingLayer(scene: Phaser.Scene, ctx: TalkingCtx): Talkin
       key += `|${Math.round(a.x)},${Math.round(a.y)},${a.labelRight === null ? '' : Math.round(a.labelRight)},${self ? 1 : 0}`;
     };
     for (const pid of speaking) if (pid !== me) add(pid, false, true);
+    for (const pid of whispering) if (pid !== me && !speaking.includes(pid)) add(pid, false, false, COLOR_WHISPER);
     if (me && (selfTx || speaking.includes(me))) add(me, true, speaking.includes(me));
     for (const pid of [...live.keys()]) if (!keep.has(pid)) release(pid);
     atlas.flush();
@@ -327,7 +338,7 @@ export function createTalkingLayer(scene: Phaser.Scene, ctx: TalkingCtx): Talkin
   return {
     update,
     destroy() {
-      off();
+      for (const off of offs) off();
       for (const img of live.values()) img.destroy();
       for (const img of pool) img.destroy();
       live.clear();

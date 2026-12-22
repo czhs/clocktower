@@ -107,7 +107,9 @@ test('v2 roster: a player changes character in the waiting room; the Storyteller
     const carolChar: string = carolM.cosmetics.preset;
     const show = sheet.getByRole('button', { name: 'Show lobby details' });
     if (await show.count()) await show.click();
-    await sheet.getByRole('button', { name: /Change character/ }).click();
+    // (2026-12) the dock's round character button (above the point / pin button) opens the picker dialog
+    await dan.page.getByRole('button', { name: 'Change character', exact: true }).click();
+    const charDlg = dan.page.getByRole('dialog', { name: 'Change character' });
     const picker = dan.page.getByRole('radiogroup', { name: 'Choose your character for this lobby' });
     await expect(picker).toBeVisible();
     expect(await picker.getByRole('radio').count(), 'full roster').toBeGreaterThanOrEqual(26);
@@ -121,8 +123,8 @@ test('v2 roster: a player changes character in the waiting room; the Storyteller
     await tile.click();
     await dan.tap.until(() => lv(dan)?.members.find((m: any) => m.pid === lv(dan).youPid)?.cosmetics?.preset === carolChar, 15_000, 'Dan is now the ST’s character');
     await expect(tile).toHaveAttribute('aria-checked', 'true');
-    await expect(sheet.getByText(/You are .+ now\./)).toBeVisible();
-    await sheet.getByRole('button', { name: 'Done' }).click();
+    await expect(charDlg.getByText(/You are .+ now\./)).toBeVisible();
+    await charDlg.getByRole('button', { name: 'Done' }).click();
   } finally {
     await carol.ctx.close();
     await dan.ctx.close();

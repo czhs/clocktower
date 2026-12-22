@@ -2,7 +2,7 @@
 // Everything here works on data the client already legitimately has: its own location, the lobby /
 // game views and the entities its own world snapshot contains. Nothing reveals who is inside a room
 // the viewer is not in.
-import { cleanText, type AnnouncementView, type ChatMessage, type GamePhase, type LocationId, type MemberRole } from '@ct/protocol';
+import { cleanText, TALK, type AnnouncementView, type ChatMessage, type GamePhase, type LocationId, type MemberRole } from '@ct/protocol';
 
 // ------------------------------------------------------------------------------ scope
 
@@ -27,12 +27,17 @@ export interface ScopeInput {
   houseIndexOf: (id: string) => number | null;
   /** House index -> the player who lives there (public once seats are dealt), or null. */
   ownerOf: (houseIndex: number) => string | null;
+  /**
+   * (talk modes) Whispering is switched on, and how many people the server says are in range (null =
+   * not known yet). Outdoors (day) a whisper reaches only them; indoors it is normal talk.
+   */
+  whisper?: { on: boolean; near: number | null };
 }
 
 export interface ChatScope {
   /** Stable key of the area (the voice/chat zone as far as the client can tell). */
   key: string;
-  kind: 'square' | 'room' | 'home' | 'nobody' | 'unknown';
+  kind: 'square' | 'whisper' | 'room' | 'home' | 'nobody' | 'unknown';
   /** Header line, e.g. "Town square" / "Inside Wychwood Cottage". */
   title: string;
   /** Who reads it, e.g. "everyone outside · 7 here" / "only this room · just you". */
@@ -86,6 +91,17 @@ export function chatScope(i: ScopeInput): ChatScope {
         tag: 'outside at night',
       };
     }
+    if (i.whisper?.on && !night) {
+      const n = i.whisper.near;
+      return {
+        key: 'outdoors:whisper',
+        kind: 'whisper',
+        title: 'Whispering',
+        detail: `only people within ${TALK.whisperRadiusTiles} steps · ${n === null ? 'checking who is near…' : n === 0 ? 'nobody is close enough' : `${n} near you`} · others see “…”${asSt}`,
+        placeholder: 'Whisper to the people next to you…',
+        tag: 'whispered',
+      };
+    }
     return {
       key: 'outdoors',
       kind: 'square',
@@ -113,7 +129,7 @@ export function chatScope(i: ScopeInput): ChatScope {
     key: loc,
     kind: 'room',
     title: `Inside ${name}`,
-    detail: `${owner ? `${owner}’s home · ` : ''}only this room · ${people(i.here, 'here')}${asSt}`,
+    detail: `${owner ? `${owner}’s home · ` : ''}only this room · ${people(i.here, 'here')}${i.whisper?.on ? ' · whispering is normal talk in here' : ''}${asSt}`,
     placeholder: `Say something in ${name}…`,
     tag: `in ${name}`,
   };

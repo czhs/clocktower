@@ -21,6 +21,7 @@
 import { FX_QUALITY_KEY } from '../game/fx/quality';
 import { currentLayout, currentWorld } from '../net/layout';
 import { voicePresence } from '../voice/VoiceClient';
+import { speakingNow, talkStore } from '../talk';
 import type { Layer3d, Scene3dState, Tier, TownBridge3d, TownHandle } from './contract';
 import { createAvatarLayer, type AvatarLayer } from './avatars';
 import { createCore3d, type Core3d } from './net/core';
@@ -89,9 +90,13 @@ const PUMP_MS = 50;
 export const SPRITE_GATE_MAX_MS = 20_000;
 /** The vote frame re-measures the HUD once this long after vote entry (ms). */
 const VOTE_KEEP_SETTLE_MS = 700;
-/** The talking rim colours (game/fx/talking.ts COLOR_SELF / COLOR_TALK). */
-export const RIM_SELF = '#ff8f8a';
-export const RIM_TALK = '#ffe7a3';
+/**
+ * The talking rim colours (game/fx/talking.ts COLOR_TALK / COLOR_WHISPER), talk modes: green for everyone you hear
+ * talking and for yourself whenever your mic is live, amber for a whisperer you can see but are out of range of.
+ */
+export const RIM_TALK = '#9fe38a';
+export const RIM_SELF = RIM_TALK;
+export const RIM_WHISPER = '#ffd24a';
 
 /** One drawn scene (one Engine): everything a rebuild throws away. */
 interface Scene3d {
@@ -113,12 +118,18 @@ const storage = (): Storage | null => {
 };
 
 /**
- * The talking set of a voice presence: the speakers, plus yourself while transmitting (v2 fx/talking.ts draws your
- * own outline then too). pid -> rim colour.
+ * The talking set of a voice presence: the speakers (green), yourself while transmitting (v2 fx/talking.ts draws your
+ * own outline then too, green like a speaker), and the whisperers you can see but not hear (amber; `talk:whisperers`).
+ * pid -> rim colour.
  */
-export function talkingRims(p: { speaking: readonly string[]; selfPid: string | null; selfTransmitting: boolean }, myPid: string | null): Map<string, string> {
+export function talkingRims(
+  p: { speaking: readonly string[]; selfPid: string | null; selfTransmitting: boolean },
+  myPid: string | null,
+  whisperTalking: readonly string[] = [],
+): Map<string, string> {
   const out = new Map<string, string>();
   const self = myPid ?? p.selfPid;
+  for (const pid of whisperTalking) if (pid !== self) out.set(pid, RIM_WHISPER);
   for (const pid of p.speaking) out.set(pid, pid === self ? RIM_SELF : RIM_TALK);
   if (self && p.selfTransmitting) out.set(self, RIM_SELF);
   return out;
@@ -142,14 +153,18 @@ export function createTownGame3d(parent: HTMLElement, bridge: TownBridge3d, opts
     for (const pid of prev.keys()) if (!next.has(pid)) a.setTalking(pid, false);
     for (const [pid, rim] of next) if (prev.get(pid) !== rim) a.setTalking(pid, true, rim);
   };
-  const readRims = () => talkingRims(voicePresence.get(), core.state.myPid ?? bridge.conn.lobbyView.get()?.youPid ?? null);
-  offs.push(
-    voicePresence.subscribe(() => {
-      const next = readRims();
-      applyRims(scene?.avatars ?? null, rims, next);
-      rims = next;
-    }),
-  );
+  const readRims = () => {
+    const p = voicePresence.get();
+    const t = talkStore.get();
+    // voice speakers + the server-relayed ones (talk:whisperers.heard), so viewers without voice see them too
+    return talkingRims({ ...p, speaking: speakingNow(p.speaking, t.heardTalking) }, core.state.myPid ?? bridge.conn.lobbyView.get()?.youPid ?? null, t.whisperTalking);
+  };
+  const onRims = () => {
+    const next = readRims();
+    applyRims(scene?.avatars ?? null, rims, next);
+    rims = next;
+  };
+  offs.push(voicePresence.subscribe(onRims), talkStore.subscribe(onRims));
 
   // ------------------------------------------------------------------ teleport cross-fades
   offs.push(

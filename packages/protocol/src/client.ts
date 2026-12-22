@@ -30,6 +30,7 @@ export type * from './game.js';
 export type * from './storyteller.js';
 export type * from './voice.js';
 export type * from './chat.js';
+export type * from './talk.js'; // (talk modes)
 export type * from './social.js';
 export type * from './clock.js';
 export type * from './story.js';
@@ -46,6 +47,7 @@ export * from './lobbyWords.js'; // (v2.2) simple-word lobby ids / names
 export * from './storylines.js'; // (v2.2, rules-storyteller) preset setups (storylines)
 export * from './textSafety.js'; // (v2.3, sec-web) name skeletons, invisible chars, mark caps
 export * from './moderationShared.js'; // (v2.3, sec-ops) chat filter modes, report reasons
+export * from './talkShared.js'; // (talk modes) whisper radius, bubble rules
 
 // ------------------------------------------------------------------------------- text.ts
 

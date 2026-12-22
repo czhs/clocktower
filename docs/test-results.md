@@ -721,3 +721,18 @@ C1 review fix round (same day):
 
 Not run in C1: `v3-paths` (WP8), `hd-cast` v3 branch, harness stills, an e2e for the room-build camera fix (unit test
 only), runtime perf budgets.
+
+## 2026-12-15 → 2026-12-20: talk modes, waiting-room layout, talking relay (local branch, editing machine)
+
+Run on the editing machine with Node 24 (not on the host; the branch is local only). Docker preview on port 3002 with the dev-mode LiveKit from `compose.yaml`.
+
+| Command | Result |
+|---|---|
+| `pnpm -r run typecheck` | ✅ |
+| `pnpm test` (after the talking relay fix) | ❌ 1 failed / 2332 passed / 15 skipped: only `tests/security/repo-hygiene.test.ts` "host docs carry no host recon" (a GPU model name already in `docs/progress.md`; fails on HEAD too) |
+| `pnpm vitest run apps/server/test/talk.test.ts apps/client/test` | ✅ 84 files / 1087 tests |
+| `pnpm --filter @ct/client run typecheck` (after each UI change) | ✅ |
+| headless Chrome (playwright-core + system Chrome, SwiftShader) against the preview | ✅ whisper permissions (LiveKit "revoking subscription"), own bubbles, Tab / P panels, Share copy, dialogs close on Escape, stripes 26 px, player list height, character button + dialog, How to play tabs; two clients: chat bubble reaches the other player, and a listener without voice gets `talk:whisperers.heard` and draws the green outline + glyph |
+
+Not run: e2e (`lobby`, `hd-cast`, `v2-phone` specs were updated for the character dialog; other specs still click the removed "Hide lobby details" button, guarded by `isVisible`), load tests, real microphones on two machines (only a manual two-window check by the user, which looked right).
+

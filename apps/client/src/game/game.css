@@ -134,11 +134,11 @@
 }
 
 /* v2 phone fixes: keep the chat toggle clear of the joystick; short landscape gets a lean layout */
-.ct-touch .ct-chat-toggle { bottom: calc(160px + var(--safe-bottom, 0px)); }
+.ct-touch .ct-chat-dock { bottom: calc(160px + var(--safe-bottom, 0px)); }
 @media (max-height: 460px) {
-  .ct-touch .ct-chat-toggle { bottom: calc(12px + var(--safe-bottom, 0px)); left: calc(136px + var(--safe-left, 0px)); }
+  .ct-touch .ct-chat-dock { bottom: calc(12px + var(--safe-bottom, 0px)); left: calc(136px + var(--safe-left, 0px)); }
   .ct-hint { display: none; }
-  .ct-waiting { max-height: calc(100dvh - 16px); width: min(400px, 56vw); }
+  .ct-waiting, .ct-waiting[role='dialog'] { max-height: calc(100dvh - 16px); width: min(400px, 56vw); }
   /* the open chat moves to the right of the waiting-room sheet / HUD column so it never covers it */
   .ct-game .ct-chat { left: auto; right: calc(12px + var(--safe-right, 0px)); width: min(320px, 38vw); max-height: calc(100dvh - 90px); }
 }
@@ -154,7 +154,7 @@
 }
 @media (max-height: 460px) {
   /* short landscape: while the waiting-room sheet is open it owns the left side (tap the map to walk) */
-  body:has(.ct-waiting-body) .ct-touch-stick { display: none; }
+  body:has(.ct-waiting:not(.ct-waiting-hidden) .ct-waiting-body) .ct-touch-stick { display: none; }
 }
 
 /* v2.2 walkable interiors: the joystick stays inside a cottage on touch devices, so the "Inside …"
