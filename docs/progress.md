@@ -342,7 +342,8 @@ vendor asks, §10 how to continue, §11 decisions).
 - town3d chunk at 295.8 / 300 KiB br: the next feature needs a lazy chunk or a budget decision.
 
 **v4 list (from the user, 2026-10-18)**
-1. **Follow camera like the art demo** instead of the snapping camera (today: recentring jumps, and the vote camera's
+1. **Follow camera like the art demo** instead of the snapping camera (2026-12-21: the outdoor camera now centres on
+   the player on and off the square, so the recentring jumps are gone; the transitions below are still open; was: recentring jumps, and the vote camera's
    4-step stop-motion transitions in `game3d/input/camera.ts` `steppedPose`): continuous eased follow, the pixel look
    kept by snapping only the final render offset to the texel grid; smooth vote in / out, door / room transitions and ST
    teleports; reduced motion keeps a snap. Verify side by side with https://clocktower.chrisshi.com/v3-art-demo/.
