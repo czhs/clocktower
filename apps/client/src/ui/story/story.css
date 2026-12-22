@@ -95,6 +95,8 @@
   .cty-panel { max-height: 64dvh; }
 }
 
+/* the labelled toolbar reaches the middle of a small window: Story sits one row lower */
+@media (min-width: 961px) and (max-width: 1360px) { .cty-root { top: calc(56px + var(--safe-top, 0px)); } }
 /* phones: the Storyteller has no character chip, so Story takes the top left; a player's sits under the toolbar */
 @media (max-width: 640px) {
   .cty-root { top: calc(10px + var(--safe-top, 0px)); left: calc(12px + var(--safe-left, 0px)); transform: none; align-items: flex-start; }

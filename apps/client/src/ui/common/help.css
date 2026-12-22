@@ -66,14 +66,15 @@
   .ct-help-head { padding-left: 14px; }
   /* Phones: compass sits above the joystick/door button row. */
   .ct-compass { bottom: calc(216px + var(--safe-bottom)); font-size: 12px; }
-  /* Phones: one labelled Menu button; its list keeps every button's word. */
+}
+/* Narrow windows and phones: one labelled Menu button (so it never covers the panels on the left); its list keeps every button's word. */
+@media (max-width: 960px) {
   .ct-toolbar .ct-tb-menu { display: block; }
   .ct-tb-more:not(.open) { display: none; }
   .ct-tb-more.open {
     display: flex; flex-direction: column; align-items: stretch; gap: 6px; position: absolute; right: 0; top: calc(100% + 6px); padding: 8px;
     background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 10px 30px #000b;
   }
-  .ct-toolbar-waiting .ct-tb-more.open { top: auto; bottom: calc(100% + 6px); }
   .ct-tb-more.open button { min-height: 42px; font-size: 15px; text-align: left; }
 }
 
@@ -81,6 +82,7 @@
 @media (max-width: 640px) {
   /* While waiting on a phone the lobby sheet owns the top: park the toolbar above the chat button. */
   .ct-toolbar-waiting { top: auto; bottom: calc(272px + var(--safe-bottom)); right: calc(12px + var(--safe-right)); }
+  .ct-toolbar-waiting .ct-tb-more.open { top: auto; bottom: calc(100% + 6px); }
 }
 
 /* (qol) keyboard shortcut table (Keys tab) */

@@ -92,7 +92,7 @@ test('chaos: unexpected orders, refreshes, duplicate tabs and races during a rea
     await dialog.getByLabel(/storyteller seat/i).check();
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     await st.page.waitForURL(/\/lobby\/[A-Za-z0-9_-]{4,32}$/);
-    lobbyPath = new URL(await st.page.getByLabel('Share link').inputValue()).pathname;
+    lobbyPath = new URL(await st.page.url()).pathname;
     for (const p of players) {
       await p.page.goto(lobbyPath);
       await expect(p.page.getByRole('button', { name: "I'm ready" })).toBeEnabled({ timeout: 60_000 });

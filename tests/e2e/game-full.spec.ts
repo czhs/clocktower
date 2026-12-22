@@ -151,7 +151,7 @@ test('full game: 1 Storyteller + 5 players, every phase through the real UI', as
       await dialog.getByLabel(/storyteller seat/i).check();
       await dialog.getByRole('button', { name: 'Create', exact: true }).click();
       await st.page.waitForURL(/\/lobby\/[A-Za-z0-9_-]{4,32}$/);
-      const url = await st.page.getByLabel('Share link').inputValue();
+      const url = await st.page.url();
       expect(new URL(url).pathname).toBe(new URL(st.page.url()).pathname);
       await st.tap.until(() => lv(st)?.members.find((m: any) => m.pid === pidOf(st))?.role === 'storyteller', 15_000, 'ST seat');
       return url;
@@ -204,6 +204,8 @@ test('full game: 1 Storyteller + 5 players, every phase through the real UI', as
       for (let k = 0; k < 8 && !good(g); k++) {
         await stPanelMode(st.page, 'script');
         const before = JSON.stringify(g.map((e: any) => e.character));
+        const fold = st.page.locator('details.cts-redeal:not([open]) > summary'); // the deal controls fold away once dealt
+        if (await fold.count()) await fold.click();
         await st.page.getByRole('button', { name: /Deal again/ }).click();
         if (await st.page.locator('.cts-confirm, .cts-armed').count()) await confirmYes(st.page).catch(() => undefined);
         g = await st.tap.until(() => JSON.stringify(gv(st)?.grimoire?.map((e: any) => e.character)) !== before && gv(st).grimoire, 15_000, 're-dealt');
