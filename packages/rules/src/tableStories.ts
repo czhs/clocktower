@@ -194,11 +194,15 @@ export function tableShown(coins: readonly CharacterId[], believes: CharacterId 
   return { shown: coins.map((c) => (ROLES[c]?.believesOther && b ? b : c)), believes: b };
 }
 
+/** Characters a bag may hold: the script's, or (custom script) any that takes a seat. */
+export const tableBagPool = (script: ScriptId): CharacterId[] =>
+  script === 'custom' ? (Object.keys(CHARACTER_INFO) as CharacterId[]).filter((c) => ['townsfolk', 'outsider', 'minion', 'demon'].includes(CHARACTER_INFO[c].type)) : [...charactersOfScript(script)];
+
 /** Problems with a hand-picked bag (empty = fine). Nonstandard counts are allowed, only flagged. */
-export function tableBagProblems(bag: readonly CharacterId[], script: TableScriptId, n: number): { errors: string[]; warnings: string[] } {
+export function tableBagProblems(bag: readonly CharacterId[], script: ScriptId, n: number): { errors: string[]; warnings: string[] } {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const pool = new Set(charactersOfScript(script));
+  const pool = new Set(tableBagPool(script));
   if (bag.length !== n) errors.push(`Pick exactly ${n} characters (${bag.length} picked)`);
   if (new Set(bag).size !== bag.length) errors.push('A character is picked twice');
   if (bag.some((c) => !pool.has(c))) errors.push('A character is not on this script');

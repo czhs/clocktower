@@ -15,6 +15,7 @@ import {
   type PublicPlayerView,
 } from './game.js';
 import type { LocationId } from './world.js';
+import type { ScriptId } from './characters/index.js';
 import { STORYLINE_IDS, type StorylineId } from './storylines.js';
 import { cleanText } from './text.js';
 import { cleanMultiline } from './textSafety.js';
@@ -182,7 +183,7 @@ export interface DealInfo {
 }
 
 /** (additive, v2.2) How the Storyteller deals when the game starts (prepared in the waiting room). */
-export const PREPARE_DEALS = ['manual', 'random', 'storyline'] as const;
+export const PREPARE_DEALS = ['manual', 'random', 'storyline', 'story'] as const;
 export type PrepareDeal = (typeof PREPARE_DEALS)[number];
 
 /**
@@ -195,7 +196,31 @@ export interface StPrepareView {
   storyline: StorylineId | null;
   bedtimeSeconds: number;
   settings: StSettings;
+  /** (additive, online grimoire) deal 'story': the story set in the lobby's Grimoire. Absent = none. */
+  story?: StStoryView;
 }
+
+/**
+ * (additive, online grimoire) The story the Storyteller set in the waiting room: its exact characters.
+ * The game starts only with exactly `characters.length` players, who are dealt them at random.
+ */
+export interface StStoryView {
+  script: ScriptId;
+  /** A preset story's id, 'random' or 'custom'. */
+  storyId: string;
+  name: string;
+  characters: CharacterId[];
+}
+
+/** (additive, online grimoire) Choosing a story. `characters` only with storyId 'custom'. */
+export const StStoryPick = z
+  .object({
+    storyId: z.string().min(1).max(40),
+    playerCount: z.number().int().min(5).max(15),
+    characters: z.array(CharacterIdSchema).min(5).max(15).optional(),
+  })
+  .strict();
+export type StStoryPick = z.infer<typeof StStoryPick>;
 
 /** (additive, gameplay) Storyteller settings. Add new toggles here (optional in StSettingsPatch). */
 export interface StSettings {
@@ -280,6 +305,8 @@ export const StPreparePatch = z
     storyline: z.enum(STORYLINE_IDS).nullable().optional(),
     bedtimeSeconds: z.number().int().min(10).max(300).optional(),
     settings: StSettingsPatch.optional(),
+    /** (additive, online grimoire) Sets the story (and deal 'story'); null clears it. */
+    story: StStoryPick.nullable().optional(),
   })
   .strict();
 export type StPreparePatch = z.infer<typeof StPreparePatch>;

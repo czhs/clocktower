@@ -1032,7 +1032,7 @@ export async function tapLockedCottage(p: Player, pid: string, buildingId: strin
 /**
  * (st-ui) The Storyteller panel opens in the simple "script" mode by default; the classic Now strip
  * and tabs (.cts-now-btn, Stage / Grimoire / Night order / Day / Tools / Log) live behind
- * "☰ Grimoire & tools" (remembered per viewer: localStorage ct.st.tools = '1'). Start this
+ * "☰ All tools" (remembered per viewer: localStorage ct.st.tools = '1'). Start this
  * Storyteller in tools mode (every later navigation too).
  */
 export async function storytellerToolsMode(p: Player): Promise<void> {
@@ -1048,9 +1048,9 @@ export async function storytellerToolsMode(p: Player): Promise<void> {
   });
 }
 
-/** Switch the Storyteller panel between the script and Grimoire & tools (no-op if already there). */
+/** Switch the Storyteller panel between the script and All tools (no-op if already there). */
 export async function stPanelMode(page: Page, mode: 'script' | 'tools'): Promise<void> {
-  const btn = page.getByRole('button', { name: mode === 'script' ? /Back to the script/ : /Grimoire & tools/ });
+  const btn = page.getByRole('button', { name: mode === 'script' ? /Back to the script/ : /All tools/ });
   if (await btn.count()) await btn.first().click();
   if (mode === 'script') await expect(page.locator('.cts-script')).toBeVisible({ timeout: 15_000 });
   else await expect(page.locator('.cts-tabs')).toBeVisible({ timeout: 15_000 });

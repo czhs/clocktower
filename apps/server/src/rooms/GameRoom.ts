@@ -768,9 +768,11 @@ export class GameRoom extends Room<any, any, RoomUserData, RoomAuthData> {
       case 'report:player':
         return handleModeration(this.modContext(seat, type), this.modMember(seat), type as ModerationType, msg);
       case 'lobby:settings': {
-        if (!m.isHost) return this.sendError(seat, { code: 'forbidden', message: 'Only the host can do that', for: type });
-        if (!this.requireWaiting(seat, type)) return;
         const s = msg as C2SParsed<'lobby:settings'>;
+        // (online grimoire) the seated Storyteller sets the story, so they may also change its script
+        const stScript = isSt && Object.keys(s).every((k) => k === 'script');
+        if (!m.isHost && !stScript) return this.sendError(seat, { code: 'forbidden', message: 'Only the host can do that', for: type });
+        if (!this.requireWaiting(seat, type)) return;
         // (auto-st) storytellerMode: switching to 'auto' moves a seated Storyteller to a player seat.
         const toAuto = s.storytellerMode === 'auto' && !this.isAuto();
         const stNow = this.storytellerSeat();
@@ -1419,6 +1421,7 @@ export class GameRoom extends Room<any, any, RoomUserData, RoomAuthData> {
       const summary = this.summary();
       this.services.directory.update(summary);
       const blockers = this.startBlockers();
+      const storyPlayers = this.storyPlayers();
       const labels = this.labels();
       const members = [...this.seats.values()].sort((a, b) => a.joinedAt - b.joinedAt).map((s) => {
         const v = memberView(s.member, s.ready, labels.get(s.member.pid));
@@ -1435,6 +1438,7 @@ export class GameRoom extends Room<any, any, RoomUserData, RoomAuthData> {
           youAdmin: this.canModerate(s.member),
           world: this.settings.world, // (v3)
         };
+        if (storyPlayers != null) view.storyPlayers = storyPlayers;
         // (v2.2) private extras: the seated Storyteller's pre-game settings; the auto host's storyline pick.
         if (s.member.role === 'storyteller' && !this.isAuto() && isAutoCapable(this.game) && this.game.prepareView) view.stPrepare = this.game.prepareView();
         if (this.isAuto() && s.member.isHost) view.autoStorylineChoice = this.settings.autoStoryline;
@@ -1596,7 +1600,18 @@ export class GameRoom extends Room<any, any, RoomUserData, RoomAuthData> {
       storyteller: this.isAuto() ? { connected: true } : st ? { connected: st.member.connected } : null,
       players: this.playerSeats().map((s) => ({ connected: s.member.connected, ready: s.ready })),
       autoCustomScript: this.isAuto() && this.settings.script === 'custom',
+      storyPlayers: this.storyPlayers(),
     });
+  }
+
+  /** (online grimoire) StartCheckInput.storyPlayers: the count the prepared story fixes. */
+  private storyPlayers(): number | null | undefined {
+    if (this.isAuto() || !isAutoCapable(this.game) || !this.game.prepareView) return undefined;
+    const p = this.game.prepareView();
+    // A story of another script no longer counts: the Storyteller picks again after a script change.
+    if (p.story && p.story.script === this.settings.script) return p.story.characters.length;
+    if (p.story) return null;
+    return p.deal === 'manual' && this.services.config.requireStory ? null : undefined;
   }
 
   private directoryPhase(): DirectoryPhase {

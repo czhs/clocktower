@@ -127,6 +127,8 @@ export interface LobbyRoomView {
   /** (additive) You asked the seated Storyteller for their seat and they have not answered yet. */
   youRequestedSt?: boolean;
   startBlockers: string[];
+  /** (additive, online grimoire) How many players the Storyteller's story needs, exactly (only the number is public). */
+  storyPlayers?: number;
   /** (v2.2) ONLY in the seated Storyteller's own view: their pre-game settings ('prepare'). */
   stPrepare?: import('./storyteller.js').StPrepareView;
   /** (v2.2) ONLY in the host's own view of an automatic lobby: the storyline they picked (null = random). */

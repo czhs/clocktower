@@ -144,7 +144,7 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
           {/* (v3 WP6) the town badge leads the meta line, so the name keeps the whole title width */}
           <div class="muted ct-small ct-waiting-meta">
             <WorldBadge world={worldOfLobby(view)} />{' '}
-            {players.length}/{view.lobby.maxPlayers} players · {readyCount} ready
+            {players.length}/{view.storyPlayers ?? view.lobby.maxPlayers} players · {readyCount} ready
             {' · '}
             <button class="ct-link ct-waiting-script" onClick={openRulebook} title="Open the rulebook on this script">
               {SCRIPT_LABEL[view.lobby.script]}
@@ -182,7 +182,7 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
             </button>
           ))}
         {isSt && <StRequests view={view} conn={conn} />}
-        {players.length < MIN_PLAYERS && <InviteButton lobbyId={view.lobby.id} lobbyName={view.lobby.name} world={worldOfLobby(view)} />}
+        {players.length < (view.storyPlayers ?? MIN_PLAYERS) && <InviteButton lobbyId={view.lobby.id} lobbyName={view.lobby.name} world={worldOfLobby(view)} />}
         {notReady.length > 0 && players.length >= MIN_PLAYERS && (isSt || isHost || me?.ready) ? (
           <p class="ct-waiting-status muted ct-small" aria-live="polite">
             Waiting for {listNames(notReady.map((m) => m.displayName))} to press Ready
@@ -242,7 +242,7 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
       </button>
       <div class="ct-players-main" id="ct-players-main" hidden={listHidden}>
         <h2 class="ct-players-title">
-          Players <span class="muted">({players.length}/{view.lobby.maxPlayers})</span>
+          Players <span class="muted">({players.length}/{view.storyPlayers ?? view.lobby.maxPlayers})</span>
         </h2>
         <div class="ct-players-body">
           {auto ? (

@@ -7,7 +7,7 @@
 // Rendered only for the seated Storyteller (the server sends a StorytellerGameView only to them).
 // (st-ui) Default = the simple "script" panel (script.tsx): phase stage cues + only what this moment
 // needs (tonight's visits / the day's few buttons). Everything above stays reachable, unchanged,
-// behind the "Grimoire & tools" toggle (remembered per viewer: localStorage ct.st.tools = '1').
+// behind the "All tools" toggle (remembered per viewer: localStorage ct.st.tools = '1').
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { PLAYABLE_IDS } from '@ct/assets';
 import {
@@ -29,6 +29,7 @@ import { useStore } from '../../net/store';
 import { charName, CharacterSelect, Countdown, friendlyError, phaseTitle, ScriptCtx, scriptPool, seatLabel, VoteClock } from '../hud/shared';
 import { ConfirmButton, deathEffects, EVERYONE, noExecutionEffects, only, PickBanner, StageBar, StageTab, StatusBadges, Toggle } from './stage';
 import { PhaseStageBar, ScriptView, type CastOf, type OpenTools } from './script';
+import { Grimoire } from './grimoire';
 import { reducedMotion } from '../../game/fx/motion';
 import './storyteller.css';
 
@@ -42,6 +43,9 @@ interface ComposerState {
   prompt: PromptSpecInput;
   info: InfoSpecInput;
 }
+
+/** A key press meant for a text field, not for a shortcut. */
+const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 
 const EMPTY_PROMPT: PromptSpecInput = { kind: 'choose_players', title: 'Choose a player', minTargets: 1, maxTargets: 1, allowSelf: true, allowDead: true };
 const EMPTY_INFO: InfoSpecInput = { text: '' };
@@ -101,7 +105,7 @@ export function StPanel({ view, conn, practice }: { view: StorytellerGameView; c
     lsSet(LS_DOCK, next);
   };
   const [tab, setTab] = useState<Tab>(view.phase === 'setup' ? 'setup' : 'grimoire');
-  // Simple script (default) or the full Grimoire & tools.
+  // Simple script (default) or all the tools.
   const [tools, setToolsState] = useState(() => lsGet(LS_TOOLS) === '1');
   const setTools = (v: boolean) => {
     setToolsState(v);
@@ -159,14 +163,54 @@ export function StPanel({ view, conn, practice }: { view: StorytellerGameView; c
     setTools(true);
   };
   const alerts = unseenAlerts(view.alerts, dismissedAlerts);
+  // (online grimoire) The full Grimoire over the town. A game whose story was dealt at the start opens with it.
+  const [full, setFull] = useState(() => !practice && view.phase === 'setup' && !!view.charactersAssigned);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyG' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+      if (!full && document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      setFull(!full);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [full]);
+  const grimoireButton = (
+    <button class="primary cts-open-grimoire" onClick={() => setFull(true)} title="Everyone's characters, the night guide and visits (G)">
+      📖 Open Grimoire
+    </button>
+  );
+  const grimoire = full && (
+    <Grimoire
+      view={view}
+      lobby={lobby}
+      send={send}
+      castOf={castOf}
+      openTools={(t, seat) => {
+        setOpen(true);
+        openTools(t, seat);
+      }}
+      error={error}
+      practice={!!practice}
+      onClose={() => setFull(false)}
+      onVisit={() => {
+        setFull(false);
+        setOpen(true);
+        setTools(false);
+      }}
+    />
+  );
 
   if (!open)
     return (
+      <ScriptCtx.Provider value={lobby?.lobby.script}>
+      {grimoire}
       <div class={`cts-slim dock-${dock}`} role="region" aria-label="Storyteller (collapsed)">
         <div class="cts-slim-row">
-          <button class="cts-slim-open" onClick={() => setOpen(true)} title="Open the Grimoire">
+          <button class="cts-slim-open" onClick={() => setOpen(true)} title="Open the guide" aria-label="Open the guide">
             ☾{alerts.length > 0 && <span class="cts-badge">{alerts.length}</span>}
           </button>
+          {grimoireButton}
           <span class="cts-now-phase">{phaseTitle(view.phase, view.dayNumber)}</span>
           {view.phaseEndsAt !== null && <Countdown endsAt={view.phaseEndsAt} />}
           <NextButton view={view} send={send} goTab={(t) => { setTab(t); setOpen(true); }} />
@@ -184,12 +228,14 @@ export function StPanel({ view, conn, practice }: { view: StorytellerGameView; c
         )}
         <PickBanner />
       </div>
+      </ScriptCtx.Provider>
     );
 
   const offline = view.players.filter((x) => !x.connected);
   return (
     // Every character picker inside the panel lists this lobby's script first (ScriptCtx).
     <ScriptCtx.Provider value={lobby?.lobby.script}>
+    {grimoire}
     <aside class={`cts dock-${dock} ${tools ? 'cts-mode-tools' : 'cts-mode-script'}${reducedMotion() ? ' cts-still' : ''}${practice ? ' cts-practice' : ''}`} aria-label={practice ? 'Storyteller (practice)' : 'Storyteller'}>
       <header class="cts-head">
         <span class="cts-title">Storyteller</span>
@@ -224,6 +270,7 @@ export function StPanel({ view, conn, practice }: { view: StorytellerGameView; c
           </button>
         </div>
       )}
+      {grimoireButton}
       <PhaseStageBar view={view} send={send} />
       {tools && view.visitingSeat !== null && (
         <div class="cts-visitbar">
@@ -286,8 +333,8 @@ export function StPanel({ view, conn, practice }: { view: StorytellerGameView; c
           <ScriptView view={view} send={send} castOf={castOf} openTools={openTools} />
         </div>
       )}
-      <button class={`cts-toolsbtn ${tools ? 'on' : ''}`} aria-expanded={tools} onClick={() => setTools(!tools)} title={tools ? 'Back to the simple script' : 'The full Grimoire, statuses, tools, log, stage map, doors…'}>
-        {tools ? '◂ Back to the script' : '☰ Grimoire & tools'}
+      <button class={`cts-toolsbtn ${tools ? 'on' : ''}`} aria-expanded={tools} onClick={() => setTools(!tools)} title={tools ? 'Back to the simple script' : 'Every control: statuses, tools, log, stage map, doors…'}>
+        {tools ? '◂ Back to the script' : '☰ All tools'}
       </button>
     </aside>
     </ScriptCtx.Provider>

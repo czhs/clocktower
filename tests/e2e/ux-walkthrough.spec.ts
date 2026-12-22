@@ -152,7 +152,7 @@ test('ux walkthrough', async ({ browser }) => {
     // ------------------------------------------------------------- auth screens
     const st = await newClient(browser, `Teller ${suffix}`);
     all.push(st);
-    // (st-ui) this walkthrough drives the classic Grimoire & tools panel (the default is the script)
+    // (st-ui) this walkthrough drives the classic All tools panel (the default is the script)
     await st.ctx.addInitScript(() => {
       try {
         localStorage.setItem('ct.st.tools', '1');
@@ -327,7 +327,7 @@ test('ux walkthrough', async ({ browser }) => {
     await cueTo('dawn', 'dawn');
     await snapSizes(st.page, '10b-dawn-st-script', 600);
     await cueTo('day', 'day');
-    await st.page.getByRole('button', { name: /Grimoire & tools/ }).click();
+    await st.page.getByRole('button', { name: /All tools/ }).click();
     await st.page.waitForTimeout(3500);
     await snap(deep.page, '11a-day-player-chat-folded-d1440', 300);
     if (await deep.page.getByRole('button', { name: /^Open chat/ }).count()) await deep.page.getByRole('button', { name: /^Open chat/ }).click();

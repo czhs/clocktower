@@ -426,9 +426,8 @@
 }
 
 /* ---- (v2.2) Prepare mode (waiting room) + practice ------------------------------------------- */
-.cts.cts-prep, .cts.cts-practice { z-index: 45; top: 52px; max-height: calc(100dvh - 140px); }
+.cts.cts-practice { z-index: 45; top: 52px; max-height: calc(100dvh - 140px); }
 .cts .cts-toggle { white-space: nowrap; }
-.cts-prep .cts-script-h { margin-top: 10px; }
 .cts-prep-step { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
 .cts-prep-label { flex: 0 0 86px; color: var(--muted); font-size: 12px; }
 .cts-prep-val { min-width: 84px; text-align: center; font-family: var(--mono); font-size: 12px; }
@@ -441,10 +440,10 @@
 .cts-practice-note { flex-basis: 100%; color: #fff3cf; font-style: italic; }
 .cts-practice-banner .cts-link { margin-left: auto; }
 @media (max-width: 640px) {
-  .cts.cts-prep, .cts.cts-practice { left: 8px; right: 8px; width: auto; top: 48px; max-height: calc(100dvh - 120px); }
+  .cts.cts-practice { left: 8px; right: 8px; width: auto; top: 48px; max-height: calc(100dvh - 120px); }
 }
 @media (max-height: 520px) {
-  .cts.cts-prep, .cts.cts-practice { top: 44px; max-height: calc(100dvh - 52px); width: min(420px, 52vw); }
+  .cts.cts-practice { top: 44px; max-height: calc(100dvh - 52px); width: min(420px, 52vw); }
 }
 
 /* Travellers + exile (travellers.tsx) */

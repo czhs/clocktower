@@ -164,9 +164,9 @@ export function HowToPlay({ onClose, touch, onTour, initialTab }: { onClose: () 
                 <b>The Storyteller</b> (hooded figure) runs the game: they know every character, wake you at night and announce deaths at dawn.
               </li>
               <li>
-                <b>Telling the story?</b> In the waiting room, <span class="ct-help-chip">☾ Storyteller tools</span> lets you choose how to deal the
-                characters (at random, a preset storyline, your own pick of characters, or seat by seat), set the timers, and practise the
-                Storyteller panel on a pretend deal. Players see none of it.
+                <b>Telling the story?</b> Your <span class="ct-help-chip">📖 Grimoire</span> does it all. In the waiting room, use it to set the story: the game
+                starts with exactly as many players as the story has characters. In the game (<kbd>G</kbd>) it shows every character, tells you
+                who to visit next at night, and <b>Visit</b> takes you straight into their house. Players see none of it.
               </li>
             </ul>
           )}

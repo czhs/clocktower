@@ -39,6 +39,11 @@ const Env = z.object({
   OPS_MAINTENANCE_MESSAGE: z.string().max(200).optional(),
   /** epoch ms (or ISO date): every session created before it is deleted at start-up (global sign-out). */
   OPS_SESSIONS_NOT_BEFORE: z.string().optional(),
+  /**
+   * (online grimoire) Human games start only once the Storyteller has set a story in the lobby. Default on;
+   * off in tests, whose bots deal by command after the start. A story that IS set always fixes the player count.
+   */
+  REQUIRE_STORY: bool.optional(),
   CLIENT_DIST: z.string().default(''),
   /** Optional folder of standalone static demos, each served at /<name>/ (e.g. /v3-art-demo/). */
   DEMOS_DIR: z.string().default(''),
@@ -92,6 +97,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     voice: readVoiceEnv(env), // (v2.3 sec-voice) caps, idle limits, kill switch, alerts — see voice/env.ts
     logDir: e.LOG_DIR,
     signupPerHour: e.HOST_SIGNUP_PER_HOUR ?? (e.APP_ENV === 'test' ? 0 : 100),
+    requireStory: e.REQUIRE_STORY === undefined || e.REQUIRE_STORY === 'auto' ? e.APP_ENV !== 'test' : e.REQUIRE_STORY,
     clientDist: e.CLIENT_DIST,
     demosDir: e.DEMOS_DIR,
     wsDeflate: e.WS_DEFLATE === 'on',

@@ -1,0 +1,79 @@
+/* (online grimoire) The Storyteller's Grimoire: a full overlay over the town (game + waiting room). */
+.ctg { position: fixed; inset: 0; z-index: 46; box-sizing: border-box; overflow-y: auto; outline: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px;
+  padding: calc(10px + var(--safe-top)) calc(14px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(14px + var(--safe-left)); background: #15111cf5; color: var(--text); }
+/* practice: only the practice panel (rendered inside) shows */
+.ctg-hidden { visibility: hidden; }
+.ctg-hidden .cts, .ctg-hidden .ctg { visibility: visible; }
+/* pieces of the docked panel used inside the Grimoire */
+.ctg .cts.ctg-embed { position: static; width: auto; max-height: none; z-index: auto; border: none; background: none; box-shadow: none; }
+.ctg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ctg-head h2 { margin: 0; font-size: 1.5rem; color: var(--accent); }
+.ctg-phase { font-size: 1.05rem; }
+.ctg p { margin: 0; }
+.ctg-main { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(300px, 360px); gap: 14px; align-items: start; flex: 1; }
+.ctg-tray { position: static; width: auto; box-sizing: border-box; }
+.ctg .tb-rem--bank { font-family: inherit; min-height: 30px; touch-action: none; }
+.ctg .ctg-armed { outline: 3px solid var(--accent); outline-offset: 1px; }
+.ctg-ring { position: relative; width: min(100%, calc(100dvh - 200px)); min-width: min(100%, 520px); margin: 0 auto; }
+.ctg-ring .tb-circle { cursor: default; }
+.ctg-ring .tb-token { width: clamp(70px, 8vw, 104px); }
+.ctg-ring .tb-token-main { padding-bottom: 4px; }
+.ctg .ctg-visit { width: 100%; min-height: 28px; padding: 3px 0; border-width: 1px 0 0; border-radius: 0 0 8px 8px; font-size: 0.8rem; }
+.ctg .ctg-next { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent), 0 0 24px #d5b56a88; }
+.ctg .ctg-here { box-shadow: 0 0 0 3px var(--ok); }
+.ctg .ctg-target { cursor: copy; border-style: dashed; }
+.ctg-order { position: absolute; top: 2px; right: 5px; color: var(--accent); font-weight: bold; }
+.tb-token--dead .ctg-order { top: 18px; }
+.ctg-states { color: #a7dc8c; }
+.ctg-rems { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; padding: 0 2px 3px; }
+.ctg .ctg-rem { font-size: 0.65rem; line-height: 1.3; min-height: 0; padding: 1px 5px; border: 1px solid #8a7340; border-radius: 999px; background: #e6d7aa; color: var(--ink); }
+.ctg .cts.ctg-middle { position: absolute; font-size: 14px; left: 50%; top: calc((100% - 30px) / 2); transform: translate(-50%, -50%); width: 34%; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.ctg .ctg-do { width: 100%; padding: 14px 10px; font-size: 1.15rem; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: normal; }
+.ctg-do small { font-size: 0.8rem; opacity: 0.85; }
+.ctg-next-note { font-size: 1.05rem; }
+.ctg .ctg-tip { text-align: center; margin-top: 8px; min-height: 22px; }
+.ctg .cts.ctg-guide { display: block; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; max-height: calc(100dvh - 170px); overflow-y: auto; }
+.ctg-wide { width: 100%; }
+.ctg-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ctg-row input, .ctg-row select { flex: 1; min-width: 140px; font-size: 1rem; padding: 6px; }
+.ctg-field { display: flex; flex-direction: column; gap: 4px; }
+.ctg-card { width: min(460px, 100%); display: flex; flex-direction: column; gap: 12px; margin-top: 6vh; }
+.ctg-card header { display: flex; gap: 10px; align-items: center; }
+.ctg-card header > div { flex: 1; }
+.ctg-card h3 { margin: 0; }
+.ctg .cts-toggle { width: auto; height: auto; min-height: 34px; padding: 4px 14px !important; border: 1px solid var(--border); border-radius: var(--radius) !important; background: var(--panel-raised); font-size: 14px !important; color: var(--text); }
+.ctg .cts-toggle.on { background: #5b4320; border-color: var(--accent); }
+/* the chosen story (the town's button skin would hide table.css's highlight) */
+.ctg .tb-story.tb-story--on { border: 2px solid var(--accent); background: var(--accent-deep); }
+
+/* Waiting room: set the story */
+.ctg-setup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; width: min(1100px, 100%); margin: 0 auto; }
+.ctg-setup .tb-create { max-width: none; margin: 0; }
+.ctg-cast { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+.ctg-cast h3 { margin: 0; }
+.ctg-cast summary { cursor: pointer; }
+.ctg .ctg-count { width: min(1100px, 100%); box-sizing: border-box; margin: 0 auto; padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent-deep); }
+.ctg .ctg-count.ok { border-color: var(--ok); }
+
+/* The way in: the biggest button of the docked panel */
+.cts .cts-open-grimoire { margin: 8px 10px; padding: 9px; font-size: 15px; }
+.cts-slim .cts-open-grimoire { padding: 5px 10px; }
+.cts .cts-visit-ability { margin: 0 0 6px; }
+
+@media (max-width: 1100px) {
+  .ctg-main { grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); }
+  .ctg-tray { grid-column: 1 / -1; order: 3; }
+  .ctg-tray .tb-bank-list { flex-direction: row; flex-wrap: wrap; }
+}
+@media (max-width: 760px) {
+  .ctg-main, .ctg-setup { grid-template-columns: minmax(0, 1fr); }
+  .ctg-main { display: flex; flex-direction: column; align-items: stretch; }
+  .ctg .cts.ctg-guide { max-height: none; }
+  .ctg-ring { min-width: 0; width: 100%; }
+  /* a ring does not fit a phone: the same seats as a grid, the next step on top */
+  .ctg-ring .tb-circle { aspect-ratio: auto; border-radius: 0; background: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .ctg-ring .tb-slot { position: static; transform: none; }
+  .ctg-ring .tb-token { width: 100%; position: relative; }
+  .ctg-ring { display: flex; flex-direction: column; }
+  .ctg .cts.ctg-middle { position: static; transform: none; width: 100%; order: -1; margin-bottom: 10px; }
+}

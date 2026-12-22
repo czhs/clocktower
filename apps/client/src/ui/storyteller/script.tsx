@@ -7,28 +7,29 @@
 //                      house + player + portrait + role + what to tell them, Go / Done / Next visit),
 //                      dawn, and the day (circle, nominations, votes, execution, bell, seat list).
 // Everything else (full Grimoire, statuses, tools, log, stage map, teleport / walk, doors...) stays in
-// the existing tabs behind "Grimoire & tools". The rules engine only advises: nothing here is gated
+// the existing tabs behind "All tools". The rules engine only advises: nothing here is gated
 // except where the server would reject the payload.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { currentLayout } from '../../net/layout'; // (v3) the lobby's layout
-import { CHARACTER_INFO, type BuildingDef, type GrimoireEntry, type InfoSpecInput, type NightStepView, type StorytellerGameView } from '@ct/protocol';
+import { CHARACTER_INFO, type BuildingDef, type CharacterId, type GrimoireEntry, type InfoSpecInput, type NightStepView, type StorytellerGameView } from '@ct/protocol';
 import { CastPortrait } from '../common/castPortrait';
 import { charName, CharacterSelect, Countdown, nameOf } from '../hud/shared';
 import { swapCharacter, swapNumber, swapSeat, type InfoAttachments, type InfoDraft } from './infoEdit';
 import { BedtimeTimer, ClockButton, ConfirmButton, deathEffects, EVERYONE, noExecutionEffects, only, type Send } from './stage';
 import { StClockControl } from '../clock/StClock'; // (v2.1, clock-client) the town clock on the tower
+import { NIGHT_TEXT } from '@ct/rules';
 import { DealChooser, dealSummary } from './deal'; // (v2.2) dealing modes
 import { ExileControls, TravellerSetup } from './travellers'; // Travellers + exile
 
 /** Character (cast) id for a seat's portrait, or null (silhouette). */
 export type CastOf = (seat: number) => string | null;
-/** Open the full Grimoire & tools on a tab (optionally with a player's card open on the Stage tab). */
+/** Open All tools on a tab (optionally with a player's card open on the Stage tab). */
 export type OpenTools = (tab: 'setup' | 'stage' | 'grimoire' | 'night' | 'day' | 'tools' | 'log', seat?: number) => void;
 
 // ------------------------------------------------------------------------------------ helpers
 
-const FINISHED = (s: NightStepView) => s.status === 'resolved' || s.status === 'skipped';
+export const FINISHED = (s: NightStepView) => s.status === 'resolved' || s.status === 'skipped';
 const isNight = (p: StorytellerGameView['phase']) => p === 'first_night' || p === 'night';
 /** Steps whose resolve needs a chosen target (server: "No target chosen yet" without one). */
 const TARGET_STEPS: readonly string[] = ['monk', 'poisoner', 'imp', 'butler'];
@@ -75,7 +76,7 @@ function list(names: string[]): string {
 }
 
 /** Teleport the Storyteller into a seat's cottage (at night the engine counts it as a visit). */
-function goTo(send: Send, seat: number): void {
+export function goTo(send: Send, seat: number): void {
   const h = houseOf(seat);
   if (h) send({ type: 'teleport_self', to: { kind: 'building', buildingId: h.id } });
   else send({ type: 'visit_home', seat });
@@ -160,7 +161,7 @@ export function suggestedCue(view: StorytellerGameView): Cue | null {
 }
 
 /** A visit step's role name (the character they wake as). */
-function roleName(s: NightStepView): string {
+export function roleName(s: NightStepView): string {
   return s.character === 'minion_info' ? 'Minion info' : s.character === 'demon_info' ? 'Demon info' : s.character === 'dusk' ? 'Dusk' : s.character === 'dawn' ? 'Dawn' : charName(s.character);
 }
 
@@ -414,7 +415,7 @@ function EndStrip({ view, send, onClose }: { view: StorytellerGameView; send: Se
 }
 
 /** A big button that runs a stage cue's action (with its confirm when it has one). */
-function CueButton({ view, send, cue, children, primary }: { view: StorytellerGameView; send: Send; cue: Cue; children: ComponentChildren; primary?: boolean }) {
+export function CueButton({ view, send, cue, children, primary }: { view: StorytellerGameView; send: Send; cue: Cue; children: ComponentChildren; primary?: boolean }) {
   const a = cueAction(view, cue, send);
   if (!a) return null;
   const cls = `cts-big cts-wide${primary ? ' primary' : ''}`;
@@ -692,7 +693,10 @@ function VisitRow(props: {
   const hasTarget = target !== '' || (step.response?.seats?.length ?? 0) > 0;
   const role = roleName(step);
   const cls = ['cts-visit', step.status, here ? 'here' : '', isNext ? 'nextup' : '', fin ? 'fin' : ''].join(' ');
-  const what = step.suggestedInfo ? `Tell them: ${step.suggestedInfo.text}` : step.prompt ? `Ask: ${step.prompt.title}` : step.suggestion ?? 'Wake them; nothing to tell.';
+  // What the character they wake as does, in one line (nobody remembers all of them).
+  const acting = step.actingAs ?? step.character;
+  const ability = acting in CHARACTER_INFO ? CHARACTER_INFO[acting as CharacterId].ability : null;
+  const what = step.suggestedInfo ? `Tell them: ${step.suggestedInfo.text}` : step.prompt ? `Ask: ${step.prompt.title}` : step.suggestion ?? NIGHT_TEXT[acting as CharacterId] ?? 'Wake them; nothing to tell.';
   const answer = step.response
     ? [step.response.seats?.map((s) => name(view, s)).join(', '), step.response.character && charName(step.response.character), step.response.yes !== undefined && (step.response.yes ? 'yes' : 'no')]
         .filter(Boolean)
@@ -726,12 +730,17 @@ function VisitRow(props: {
         </div>
         {!fin && !here && (
           <button class={`cts-go${isNext ? ' primary' : ''}`} onClick={() => goTo(send, seat)} title={`Teleport into ${house?.name ?? 'their house'}`}>
-            Go
+            Visit
           </button>
         )}
       </div>
       {open && (
         <div class="cts-visit-act">
+          {ability && (
+            <p class="cts-visit-ability">
+              <b>{role}:</b> {ability}
+            </p>
+          )}
           {step.suggestion && step.suggestion !== step.suggestedInfo?.text && <div class="cts-sugg">{step.suggestion}</div>}
           {step.notes?.slice(0, 3).map((n, i) => (
             <div class={`cts-note ${step.impaired && /poisoned|drunk/i.test(n) ? 'cts-warn' : ''}`} key={i}>
