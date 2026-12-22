@@ -318,8 +318,9 @@ async function newPlayer(browser: Browser, name: string, opts: { permissions?: s
   return { name, ctx, page, tap, pid: () => tap.last('lobby:view')?.youPid };
 }
 
+/** The Classic town: this spec's walking routes and distances are for its map (new lobbies default to the 3D town). */
 async function createLobby(p: P, title: string, maxPlayers = 8): Promise<string> {
-  const r = await p.page.request.post('/api/lobbies', { data: { name: title, maxPlayers } });
+  const r = await p.page.request.post('/api/lobbies', { data: { name: title, maxPlayers, world: 'v2' } });
   expect(r.status()).toBe(201);
   return (await r.json()).lobby.id as string;
 }
@@ -353,7 +354,9 @@ async function closeAll(ps: P[]) {
 const svc = ENABLED ? new RoomServiceClient(livekitHttpUrl(LK.url), LK.key, LK.secret) : (null as unknown as RoomServiceClient);
 async function lkList(room: string) {
   try {
-    const ps = await svc.listParticipants(room);
+    // Room names carry a per-epoch suffix (`<room>_<epoch>`, packages/voice naming.ts): read every epoch of the zone.
+    const names = (await svc.listRooms()).map((r) => r.name).filter((n) => n === room || n.startsWith(`${room}_`));
+    const ps = (await Promise.all(names.map((n) => svc.listParticipants(n).catch(() => [])))).flat();
     return ps.map((p) => ({ identity: p.identity, state: p.state, tracks: p.tracks.map((t) => ({ source: t.source, muted: t.muted })) }));
   } catch {
     return [];
@@ -362,6 +365,8 @@ async function lkList(room: string) {
 async function lkIdentities(room: string) {
   return (await lkList(room)).map((p) => p.identity).sort();
 }
+/** A LiveKit room name is `<room>_<epoch>`: does it belong to `room`? */
+const isRoom = (name: string, room: string) => name === room || name.startsWith(`${room}_`);
 const roomOf = (lobby: string, zone: string) => roomNameFor(PREFIX, lobby, zone as never);
 
 /** Levels of `fromPid` as received by `p`, sampled in-page every 20 ms for `ms`. */
@@ -480,6 +485,17 @@ async function walkTo(p: P, tx: number, ty: number) {
 // moves carry stale seq numbers and are ignored, so a driven player stays driven.
 const seqOf = new Map<P, number>();
 async function drive(p: P, to: { x: number; y: number }, speed = 60) {
+  const cur = await myPos(p);
+  const len = Math.hypot(to.x - cur.x, to.y - cur.y);
+  const clear = Array.from({ length: Math.ceil(len / 2) + 1 }, (_, i) => Math.min(1, (i * 2) / (len || 1))).every((k) => !isBlockedPx(townLayout, cur.x + (to.x - cur.x) * k, cur.y + (to.y - cur.y) * k));
+  if (!clear) {
+    // Something solid is in the way: follow the collision map's tile path first.
+    const tile = (q: { x: number; y: number }) => ({ x: Math.floor(q.x / TS), y: Math.floor((q.y - 1) / TS) });
+    for (const t of tilePath(tile(cur), tile(to))) await driveLine(p, { x: tileX(t.x), y: tileY(t.y) }, speed);
+  }
+  await driveLine(p, to, speed);
+}
+async function driveLine(p: P, to: { x: number; y: number }, speed = 60) {
   let seq = seqOf.get(p) ?? Math.max(0, ...p.tap.sent('move').map((m: any) => m.seq ?? 0)) + 1;
   const cur = await myPos(p);
   const n = Math.max(1, Math.ceil(Math.hypot(to.x - cur.x, to.y - cur.y) / (speed / 10)));
@@ -555,7 +571,9 @@ function saveEvidence(file: string, extra: Record<string, unknown>) {
 }
 
 
-const STAGES = new Set((process.env.VOICE_STAGES ?? 'square,boundary,street,building,replay,access,crosslobby').split(','));
+// 'boundary' and 'street' are left out: proximity voice in the street was retired (packages/voice zones.ts), all of
+// outdoors is one zone. 'whisper' needs the talk modes (T).
+const STAGES = new Set((process.env.VOICE_STAGES ?? 'square,whisper,building,replay,access,crosslobby').split(','));
 type Row = [number, number, number, number | null]; // [t, src, out, gain]
 
 async function recStart(p: P, fromPid: string, gainOfName: string | null = null) {
@@ -586,8 +604,11 @@ function leakAfter(rows: Row[], ref: number) {
 }
 const frameAt = (p: P, type: string, pred: (x: any) => boolean, since = 0) => p.tap.frames.find((f) => f.dir === 'in' && f.type === type && f.at >= since && pred(f.payload))?.at ?? null;
 async function openMic(p: P) {
-  await p.page.getByRole('button', { name: 'Open mic' }).click();
-  await expect(p.page.locator('.ctv-tx')).toHaveText('Transmitting');
+  // The panel still grows while people are listed after joining: a click can land beside the button on a busy host.
+  await expect(async () => {
+    await p.page.getByRole('button', { name: 'Open mic' }).click();
+    await expect(p.page.locator('.ctv-tx')).toHaveText('Transmitting', { timeout: 2_500 });
+  }).toPass({ timeout: 15_000 });
   await p.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 /** Poll two LiveKit rooms every ~250 ms; returns whether `pid` was ever listed in both at once. */
@@ -644,6 +665,9 @@ async function twirp(method: string, token: string, body: unknown) {
 // ============================================================================================
 // 1. Core: square (open mic, PTT, mute, deafen, speaking) / boundary / street / buildings /
 //    replay sweeps / access control / cross-lobby / quota. SIMULATED microphone (generated WAV).
+/** A room to walk into: any building of the Classic map (its id and door come from the map data). */
+const PUB = townLayout.buildings.find((b) => b.houseIndex === null) ?? townLayout.buildings[0]!;
+
 test('voice core (SIMULATED mic)', async ({ browser, request }) => {
   test.setTimeout(900_000);
   const ps: P[] = [];
@@ -659,7 +683,7 @@ test('voice core (SIMULATED mic)', async ({ browser, request }) => {
     await enterLobby(B, lobby);
     const square = roomOf(lobby, 'square');
     const streetRoom = roomOf(lobby, 'street');
-    const bld = roomOf(lobby, 'bld:clocktower');
+    const bld = roomOf(lobby, `bld:${PUB.id}`);
     note('lobby', { lobby, square, A: A.pid(), B: B.pid() });
 
     await enableVoice(A);
@@ -689,7 +713,7 @@ test('voice core (SIMULATED mic)', async ({ browser, request }) => {
       expect(heard.outMax, "B's output graph carries it").toBeGreaterThan(AUDIBLE);
       results.square_open_mic = `pass: srcMax ${heard.srcMax} outMax ${heard.outMax}, speaking shown ${speakingMs} ms after click`;
 
-      await A.page.getByRole('button', { name: 'Mute' }).click();
+      await A.page.getByRole('region', { name: 'Voice' }).getByRole('button', { name: 'Mute', exact: true }).click();
       await expect.poll(aMuted, { timeout: 25_000 }).toBe(true);
       await expect(B.page.locator('.ctv-people li', { hasText: A.name }).locator('.ctv-tag', { hasText: 'muted' })).toBeVisible({ timeout: 10_000 });
       await B.page.waitForTimeout(500);
@@ -697,7 +721,7 @@ test('voice core (SIMULATED mic)', async ({ browser, request }) => {
       note('A muted: B levels', muted);
       expect(muted.srcMax).toBeLessThan(SILENT);
       await expect(speakingLi(B, A.name)).toHaveCount(0, { timeout: 10_000 });
-      await A.page.getByRole('button', { name: 'Unmute' }).click();
+      await A.page.getByRole('region', { name: 'Voice' }).getByRole('button', { name: 'Unmute', exact: true }).click();
       await expect.poll(async () => (await sample(B, A.pid(), 600)).srcMax, { timeout: 10_000 }).toBeGreaterThan(AUDIBLE);
       results.mute = `pass: server muted=true, B srcMax ${muted.srcMax}; unmute restores audio`;
 
@@ -867,30 +891,54 @@ test('voice core (SIMULATED mic)', async ({ browser, request }) => {
       results.boundary = `pass: bot K (exact 100 ms steps): parked on the edge 15 s -> ${kPhases.parked15s!.grants}/${kPhases.parked15s!.revokes} grants/revokes; jitter ±15 px 30 s -> 0/0; 5 dashes to r+40 (~${beyondPerDash} ms beyond r+24 each) -> 0/0 (debounced); control 1.5 s beyond -> ${kPhases.control1500ms!.grants}/${kPhases.control1500ms!.revokes}. Browser J on the edge ${Math.round(audio.durationMs / 1000)} s (offset ${audio.offsetPx.join('..')} px): 0 switches, B listed J ${audio.bListedJ} polls, server ${audio.serverJInSquare}; B receive: ${audio.concealmentEvents} concealment events, ${audio.concealedMs} ms concealed of ${audio.receivedMs} ms, ${audio.packetsLost} packets lost`;
     }
 
+    // ---------------------------------------------------------------- whispering (talk modes, opt-in stage)
+    if (STAGES.has('whisper')) {
+      const cx = townLayout.square.cx;
+      await drive(A, { x: cx, y: tileY(22) });
+      await drive(B, { x: cx, y: tileY(24) }); // 2 tiles: inside the 3-tile whisper range
+      await expect.poll(async () => (await sample(B, A.pid(), 800)).srcMax, { timeout: 15_000 }).toBeGreaterThan(AUDIBLE);
+      const near = () => (A.tap.last('talk:state') as any) ?? {};
+      await A.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await A.page.keyboard.press('t');
+      await expect.poll(() => near().active, { timeout: 10_000 }).toBe(true);
+      await expect.poll(() => near().near, { timeout: 10_000 }).toEqual([B.pid()]);
+      await expect.poll(async () => (await sample(B, A.pid(), 800)).srcMax, { timeout: 15_000 }).toBeGreaterThan(AUDIBLE);
+      const inRange = await sample(B, A.pid(), 1500);
+      await drive(B, { x: cx, y: tileY(27) }); // 5 tiles: same zone, out of whisper range
+      await expect.poll(() => near().near, { timeout: 10_000 }).toEqual([]);
+      await expect.poll(async () => (await sample(B, A.pid(), 800)).srcMax, { timeout: 15_000 }).toBeLessThan(SILENT);
+      const outOfRange = await sample(B, A.pid(), 2500);
+      expect(outOfRange.srcMax, 'LiveKit delivers no whisper audio out of range').toBeLessThan(SILENT);
+      expect(await lkIdentities(square), 'both still in the square room').toEqual([A.pid(), B.pid()].sort());
+      await A.page.keyboard.press('t'); // back to normal talk: heard again at the same spot
+      await expect.poll(async () => (await sample(B, A.pid(), 800)).srcMax, { timeout: 15_000 }).toBeGreaterThan(AUDIBLE);
+      results.whisper = `pass: 2 tiles srcMax ${inRange.srcMax}; 5 tiles srcMax ${outOfRange.srcMax}; normal talk at 5 tiles audible again`;
+    }
+
     // ---------------------------------------------------------------- street attenuation
     if (STAGES.has('street')) {
       await B.page.locator('.ctv-icon[title="Voice debug overlay"]').click();
-      // Open route: column 48 runs straight south from the square to the east-west street (row 66).
+      // The south road (row 34) is open for 40 tiles and entirely outside the square.
       const cx = townLayout.square.cx;
-      await drive(B, { x: cx, y: tileY(62) });
-      await drive(A, { x: cx, y: tileY(66) });
+      await drive(B, { x: tileX(8), y: tileY(34) });
+      await drive(A, { x: tileX(12), y: tileY(34) });
       await expect.poll(() => lkIdentities(streetRoom), { timeout: 20_000 }).toEqual([A.pid(), B.pid()].sort());
       await expect.poll(() => lkIdentities(square), { timeout: 15_000 }).toEqual([]);
       await expect(B.page.locator('.ctv-zone')).toHaveText('Streets');
       const bAt = await myPos(B);
-      const dy = tileY(66) - bAt.y; // A stays on row 66; horizontal offset sets the distance
+      const dy = tileY(34) - bAt.y; // A stays on row 34; horizontal offset sets the distance
       note('both in street (server)', { street: await lkIdentities(streetRoom), B: bAt, verticalOffsetPx: dy });
       await recStart(B, A.pid(), A.name);
       const dwell: { tiles: number; from: number; to: number }[] = [];
       await A.page.waitForTimeout(2500);
       for (const tiles of [6, 8, 10, 12]) {
-        await drive(A, { x: bAt.x + Math.sqrt((tiles * TS) ** 2 - dy * dy), y: tileY(66) });
+        await drive(A, { x: bAt.x + Math.sqrt((tiles * TS) ** 2 - dy * dy), y: tileY(34) });
         const from = Date.now();
         await A.page.waitForTimeout(4000);
         dwell.push({ tiles, from: from + 1500, to: Date.now() });
       }
       const tBack = Date.now();
-      await drive(A, { x: bAt.x, y: tileY(66) }); // walk back to 4 tiles (straight below B)
+      await drive(A, { x: bAt.x + 4 * TS, y: tileY(34) }); // walk back to 4 tiles
       await A.page.waitForTimeout(3000);
       const rows = await recStop(B);
       const med = (a: number[]) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)]! : NaN);
@@ -922,8 +970,8 @@ test('voice core (SIMULATED mic)', async ({ browser, request }) => {
       expect(maxStep, 'no gain jump > 0.35 between 250 ms overlay updates').toBeLessThan(0.35);
       results.street = `pass: ${atDist.map((d) => `${d.nominalTiles}t(${d.measuredTiles}) gain ${d.gain} out ${d.outMax}`).join('; ')}; max step ${maxStep.toFixed(2)}/250ms`;
       await B.page.locator('.ctv-icon[title="Voice debug overlay"]').click();
-      await drive(B, { x: cx, y: tileY(55) });
-      await drive(A, { x: cx, y: tileY(55) });
+      await drive(B, { x: cx, y: tileY(22) });
+      await drive(A, { x: cx, y: tileY(22) });
       await expect.poll(() => lkIdentities(square), { timeout: 20_000 }).toEqual([A.pid(), B.pid()].sort());
     }
 
@@ -931,22 +979,22 @@ test('voice core (SIMULATED mic)', async ({ browser, request }) => {
     let tDoorA = 0;
     if (STAGES.has('building')) {
       // A walks (keyboard) to the clocktower door (48,49) and presses E; B stands right outside (48,50).
-      const doorPt = tileCenterPx(townLayout, { x: 48, y: 49 });
-      await drive(B, { x: doorPt.x, y: tileY(51) }); // B: 2 tiles below the door
+      const doorPt = tileCenterPx(townLayout, PUB.door);
+      await drive(B, { x: doorPt.x, y: tileY(PUB.door.y + 2) }); // B: 2 tiles below the door
       await drive(A, doorPt);
-      await drive(B, { x: doorPt.x, y: tileY(50) }); // right outside, 1 tile from the door
+      await drive(B, { x: doorPt.x, y: tileY(PUB.door.y + 1) }); // right outside, 1 tile from the door
       tDoorA = Date.now();
       const w1 = watchRooms([square, bld], A.pid());
-      await useDoor(A, 'clocktower');
-      await A.tap.until(() => lastGrant(A, tDoorA)?.zone === 'bld:clocktower', 10_000, 'grant bld:clocktower');
+      await useDoor(A, PUB.id);
+      await A.tap.until(() => lastGrant(A, tDoorA)?.zone === `bld:${PUB.id}`, 10_000, 'grant of the room');
       const g = lastGrant(A, tDoorA);
-      expect(A.tap.received('voice:revoke', tDoorA).some((r: any) => r.room === square)).toBe(true);
+      expect(A.tap.received('voice:revoke', tDoorA).some((r: any) => isRoom(r.room, square))).toBe(true);
       await expect.poll(() => lkIdentities(square), { timeout: 15_000 }).toEqual([B.pid()]);
       await expect.poll(() => lkIdentities(bld), { timeout: 15_000 }).toEqual([A.pid()]);
       const enter = await w1.stop();
       await expect.poll(() => peopleNames(B), { timeout: 10_000 }).not.toContain(A.name);
       const bPos = await myPos(B);
-      const doorPx = tileCenterPx(townLayout, { x: 48, y: 49 });
+      const doorPx = tileCenterPx(townLayout, PUB.door);
       const apart = await sample(B, A.pid(), 2500);
       note('A entered clocktower; B right outside the door', { grantRoom: g.room, bDistToDoorPx: Math.round(Math.hypot(bPos.x - doorPx.x, bPos.y - doorPx.y)), apart, roomPolls: enter });
       expect(apart.srcMax).toBe(0);
@@ -956,10 +1004,10 @@ test('voice core (SIMULATED mic)', async ({ browser, request }) => {
 
       await drive(B, doorPt);
       const tB = Date.now();
-      await useDoor(B, 'clocktower');
-      await B.tap.until(() => lastGrant(B, tB)?.zone === 'bld:clocktower', 10_000, 'B grant bld:clocktower');
+      await useDoor(B, PUB.id);
+      await B.tap.until(() => lastGrant(B, tB)?.zone === `bld:${PUB.id}`, 10_000, 'B grant of the room');
       await expect.poll(() => lkIdentities(bld), { timeout: 15_000 }).toEqual([A.pid(), B.pid()].sort());
-      await expect(B.page.locator('.ctv-zone')).toHaveText('Indoors');
+      await expect(B.page.locator('.ctv-zone')).toHaveText(/^(Indoors|A cottage)$/);
       await expect.poll(async () => (await sample(B, A.pid(), 800)).srcMax, { timeout: 15_000 }).toBeGreaterThan(AUDIBLE);
       const together = await sample(B, A.pid(), 2000);
       await expect(speakingLi(B, A.name)).toBeVisible({ timeout: 15_000 });
@@ -972,13 +1020,13 @@ test('voice core (SIMULATED mic)', async ({ browser, request }) => {
       await recStart(B, A.pid());
       const w2 = watchRooms([square, bld], A.pid());
       const tOut = Date.now();
-      await useDoor(A, 'clocktower'); // A stands on the interior door tile
-      await A.tap.until(() => A.tap.received('voice:revoke', tOut).some((r: any) => r.room === bld), 10_000, 'revoke bld');
+      await useDoor(A, PUB.id); // A stands on the interior door tile
+      await A.tap.until(() => A.tap.received('voice:revoke', tOut).some((r: any) => isRoom(r.room, bld)), 10_000, 'revoke bld');
       await expect.poll(() => lkIdentities(bld), { timeout: 15_000 }).toEqual([B.pid()]);
       await B.page.waitForTimeout(2000);
       const rows = await recStop(B);
       const exit = await w2.stop();
-      const revokeAt = frameAt(A, 'voice:revoke', (r) => r.room === bld, tOut)!;
+      const revokeAt = frameAt(A, 'voice:revoke', (r) => isRoom(r.room, bld), tOut)!;
       const teleportAt = frameAt(A, 'world:teleport', (t) => t.reason === 'door', tOut);
       const leak = { afterRevokeMs: leakAfter(rows, revokeAt), afterTeleportMs: teleportAt ? leakAfter(rows, teleportAt) : null, overlapPolls: exit.overlap, polls: exit.polls, timeline: exit.timeline };
       note('A exits while talking: residual audio inside', leak);
@@ -1000,7 +1048,7 @@ test('voice core (SIMULATED mic)', async ({ browser, request }) => {
         lkConnected('replay-bld', false);
         replay.close();
         // (b) public room: B (inside) replays its old square token.
-        const oldSquareTokenB: string = B.tap.received('voice:grant').filter((x: any) => x.room === square).at(-1).token;
+        const oldSquareTokenB: string = B.tap.received('voice:grant').filter((x: any) => isRoom(x.room, square)).at(-1).token;
         const sqValidate = await validateStatus(oldSquareTokenB);
         const r2 = await rawJoin(oldSquareTokenB);
         const r2early = await Promise.race([r2.closed, new Promise<number>((r) => setTimeout(() => r(-1), 1500))]);
