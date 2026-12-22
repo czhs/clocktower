@@ -133,7 +133,7 @@ export function Notebook({ conn, touch }: { conn: RoomConnection; touch: boolean
         title={touch ? 'Notebook (private)' : 'Notebook (private) · N'}
         onClick={() => (open ? close() : setOpen(true))}
       >
-        <BookGlyph />
+        <BookGlyph /> Notebook
       </button>
       {open && (
         <aside

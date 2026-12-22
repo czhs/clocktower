@@ -917,7 +917,7 @@ test('voice core (SIMULATED mic)', async ({ browser, request }) => {
 
     // ---------------------------------------------------------------- street attenuation
     if (STAGES.has('street')) {
-      await B.page.locator('.ctv-icon[title="Voice debug overlay"]').click();
+      await B.page.locator('button[title="Voice debug overlay"]').click();
       // The south road (row 34) is open for 40 tiles and entirely outside the square.
       const cx = townLayout.square.cx;
       await drive(B, { x: tileX(8), y: tileY(34) });
@@ -969,7 +969,7 @@ test('voice core (SIMULATED mic)', async ({ browser, request }) => {
       expect(at(12).outMax).toBeLessThan(SILENT * 2);
       expect(maxStep, 'no gain jump > 0.35 between 250 ms overlay updates').toBeLessThan(0.35);
       results.street = `pass: ${atDist.map((d) => `${d.nominalTiles}t(${d.measuredTiles}) gain ${d.gain} out ${d.outMax}`).join('; ')}; max step ${maxStep.toFixed(2)}/250ms`;
-      await B.page.locator('.ctv-icon[title="Voice debug overlay"]').click();
+      await B.page.locator('button[title="Voice debug overlay"]').click();
       await drive(B, { x: cx, y: tileY(22) });
       await drive(A, { x: cx, y: tileY(22) });
       await expect.poll(() => lkIdentities(square), { timeout: 20_000 }).toEqual([A.pid(), B.pid()].sort());
@@ -1216,7 +1216,7 @@ test('voice night (SIMULATED mic)', async ({ browser }) => {
       }
     })();
     const tVisit = Date.now();
-    await ST.page.locator('.cts-tabs').getByRole('button', { name: 'Grimoire' }).click();
+    await ST.page.locator('.cts-tabs').getByRole('button', { name: 'Players' }).click();
     await ST.page.locator('.cts-grim', { has: ST.page.locator('.cts-name', { hasText: P1.name }) }).getByRole('button', { name: 'Visit' }).click();
     await ST.tap.until(() => lastGrant(ST, tVisit)?.room === h1, 15_000, 'ST grant for visited home');
     await expect.poll(() => lkIdentities(h1), { timeout: 15_000 }).toEqual([ST.pid(), P1.pid()].sort());
@@ -1478,7 +1478,7 @@ test('voice load (SIMULATED mic)', async ({ browser }) => {
     if (memAvailMB() < 1000) throw new Error(`aborting: host MemAvailable ${memAvailMB()} MB`);
     note(`load: ${N} enabled`, { ms: Date.now() - tJoin });
     for (const p of ps) await openMic(p);
-    for (const p of ps) await p.page.locator('.ctv-icon[title="Voice debug overlay"]').click();
+    for (const p of ps) await p.page.locator('button[title="Voice debug overlay"]').click();
     const square = roomOf(lobby, 'square');
     await expect.poll(async () => (await lkList(square)).filter((x) => x.tracks[0] && !x.tracks[0].muted).length, { timeout: 60_000 }).toBe(N);
     await ps[0]!.page.waitForTimeout(5_000);

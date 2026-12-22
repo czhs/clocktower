@@ -76,8 +76,8 @@
 .cts-name { font-weight: bold; }
 .cts-char { font-variant: small-caps; letter-spacing: 0.04em; }
 .cts-grim-flags { display: flex; flex-wrap: wrap; gap: 3px; margin: 4px 0; align-items: center; }
-.cts-toggle { font-size: 11px !important; padding: 0 7px !important; border-radius: 9px !important; color: var(--muted); }
-.cts-toggle.on { color: #fff; background: #5a2e6e; border-color: #b58ad0; }
+.cts .cts-toggle { font-size: 11px !important; padding: 0 7px !important; border-radius: 9px !important; color: var(--muted); }
+.cts .cts-toggle.on { color: #fff; background: #5a2e6e; border-color: #b58ad0; }
 .cts-grim-actions { display: flex; gap: 4px; flex-wrap: wrap; }
 .cts-grim-edit { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-top: 5px; padding-top: 5px; border-top: 1px dashed var(--border); }
 .cts-rem-add input { width: 100%; margin-top: 4px; background: transparent; border-style: dashed; }
@@ -357,7 +357,12 @@
 .cts-ghost { color: #b9dbe6; }
 .cts-dead { color: var(--danger); }
 
+.cts-stage-body .cts-group { margin: 8px 0 3px; font-size: 12px; font-weight: normal; color: var(--muted); }
+.cts-redeal { margin: 8px 0; }
+.cts-redeal summary { cursor: pointer; color: var(--accent); }
 @media (max-width: 720px) {
+  /* below the toolbar, which owns the top edge on a phone */
+  .cts:not(.ctg-embed), .cts-slim { top: calc(52px + var(--safe-top, 0px)); }
   .cts.cts-mode-script { max-height: 60vh; }
   .cts .cts-cue { min-height: 40px; font-size: 9.5px; }
   .cts-cue-icon { font-size: 15px; }

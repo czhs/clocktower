@@ -5,7 +5,7 @@
 /* ---- book button (positioned next to .ct-toolbar by Notebook.tsx; CSS position = fallback) ---- */
 .ctn-book {
   position: fixed; z-index: 32; top: calc(10px + var(--safe-top)); right: calc(160px + var(--safe-right));
-  width: 32px; min-height: 30px; height: 30px; padding: 0; display: flex; align-items: center; justify-content: center;
+  min-height: 30px; height: 30px; padding: 0 10px; font-size: 13px; gap: 6px; white-space: nowrap; display: flex; align-items: center; justify-content: center;
   background: #2a2736f0; color: var(--accent); box-shadow: 0 3px 12px #0008;
 }
 .ctn-book.on { border-color: var(--accent); background: #3a3222f0; }

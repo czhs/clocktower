@@ -232,3 +232,27 @@ p.cth-ability { padding: 0; }
 /* (travellers) public Traveller marker + exile vote */
 .cth-traveller { background: #8a7a3a33; border-color: #8a7a3a; }
 .cth-exile { border-color: #8a7a3a; }
+
+/* Tips while at home (HomeTips.tsx), inside the "you are here" panel. */
+.ct-home-tips { width: 400px; max-width: 100%; box-sizing: border-box; padding: 8px 12px; border-radius: 8px; background: #2b2437; border: 1px solid #d5b56a66; text-align: left; font-size: 14px; line-height: 1.4; }
+.ct-home-tips p { margin: 2px 0 6px; min-height: 2.8em; }
+.ct-home-tips b { color: var(--accent); }
+.ct-home-tips-row { display: flex; align-items: center; gap: 8px; }
+.ct-home-tips-row span { flex: 1; color: var(--muted); font-size: 12px; }
+.ct-home-tips-row button, .ct-home-tips-show { font-size: 13px; min-height: 28px; padding: 2px 10px; }
+/* the panel is taller with a tip: the one-line hint moves out of its way */
+body:has(.ct-home-tips) .cth-hint { bottom: auto; top: calc(130px + var(--safe-top, 0px)); }
+@media (max-width: 640px), (max-height: 460px) {
+  .ct-touch .ct-home-tips { position: fixed; left: calc(12px + var(--safe-left, 0px)); right: calc(12px + var(--safe-right, 0px)); top: calc(126px + var(--safe-top, 0px)); width: auto; box-shadow: 0 6px 20px #000a; }
+  /* the open character card uses the same space; whispering is for outdoors */
+  body:has(.cth-card:not(.cth-card-closed)) .ct-touch .ct-home-tips { display: none; }
+  body:has(.ct-inside) .ct-touch .ct-chat-dock .ct-talk-chip { display: none; }
+  body:has(.ct-home-tips) .cth-hint { top: auto; bottom: calc(230px + var(--safe-bottom, 0px)); }
+}
+@media (max-width: 640px) {
+  .cth-card-closed { max-width: calc(100vw - 236px); }
+  .cth-card-closed .cth-house, .cth-card-closed .cth-role-name small { display: none; }
+  .cth-card:not(.cth-card-closed) { top: calc(52px + var(--safe-top, 0px)); }
+}
+/* phones: the hint and the home compass share the bottom: hint above, compass below */
+@media (max-width: 640px) { .cth-hint { bottom: calc(256px + var(--safe-bottom, 0px)); } }

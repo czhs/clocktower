@@ -190,8 +190,7 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
           </p>
         ) : view.startBlockers.length > 0 ? (
           <p class="ct-waiting-status muted ct-small" aria-live="polite">
-            {view.startBlockers[0]}
-            {view.startBlockers.length > 1 && ` (+${view.startBlockers.length - 1} more)`}
+            {view.startBlockers.join(' · ')}
           </p>
         ) : (
           <p class="ct-waiting-status ct-ok ct-small" aria-live="polite">
@@ -221,10 +220,11 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
         aria-controls="ct-waiting-main"
         aria-expanded={!hidden}
         title={hidden ? 'Show the waiting room (Tab)' : 'Hide the waiting room (Tab)'}
+        aria-label={hidden ? 'Show the waiting room' : 'Hide the waiting room'}
         onClick={() => setHidden((h) => !h)}
       >
         <StripeArrow right={hidden} />
-        <span class="ct-sr-only">{hidden ? 'Show the waiting room' : 'Hide the waiting room'}</span>
+        <span class="ct-stripe-label">{hidden ? 'Show lobby' : 'Hide'}</span>
       </button>
     </div>
 
@@ -235,10 +235,11 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
         aria-controls="ct-players-main"
         aria-expanded={!listHidden}
         title={listHidden ? 'Show the player list (P)' : 'Hide the player list (P)'}
+        aria-label={listHidden ? 'Show the player list' : 'Hide the player list'}
         onClick={() => setListHidden((h) => !h)}
       >
         <StripeArrow right={!listHidden} />
-        <span class="ct-sr-only">{listHidden ? 'Show the player list' : 'Hide the player list'}</span>
+        <span class="ct-stripe-label">{listHidden ? 'Show players' : 'Hide'}</span>
       </button>
       <div class="ct-players-main" id="ct-players-main" hidden={listHidden}>
         <h2 class="ct-players-title">
@@ -271,13 +272,6 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
             ))}
             {players.length === 0 && <li class="muted ct-small">No players yet — use Share (top right) to invite friends.</li>}
           </ul>
-          {view.startBlockers.length > 1 && (
-            <ul class="ct-blockers">
-              {view.startBlockers.map((b) => (
-                <li key={b}>{b}</li>
-              ))}
-            </ul>
-          )}
           <RemovedList view={view} conn={conn} />
         </div>
       </div>
@@ -498,6 +492,20 @@ function ReadyButton({ conn, ready, lastOne }: { conn: RoomConnection; ready: bo
   );
 }
 
+/** Someone's row: a lone Report stays a link; the host's and Storyteller's actions fold behind one Manage button. */
+function MemberTools({ many, name, children }: { many: boolean; name: string; children: preact.ComponentChildren }) {
+  const [open, setOpen] = useState(false);
+  if (!many) return <span class="ct-member-tools">{children}</span>;
+  return (
+    <>
+      <button class="ct-link ct-small" aria-expanded={open} aria-label={`Manage ${name}`} onClick={() => setOpen(!open)}>
+        {open ? 'Close' : 'Manage'}
+      </button>
+      {open && <span class="ct-member-tools ct-member-tools-open">{children}</span>}
+    </>
+  );
+}
+
 function MemberRow({ m, view, me, conn }: { m: MemberView; view: LobbyRoomView; me: MemberView | undefined; conn?: RoomConnection }) {
   const you = m.pid === view.youPid;
   // The host or the Storyteller moves the Storyteller seat; the host removes players.
@@ -525,7 +533,7 @@ function MemberRow({ m, view, me, conn }: { m: MemberView; view: LobbyRoomView; 
         <MutedBadge m={m} />
       </span>
       {conn && !you && (
-        <span class="ct-member-tools">
+        <MemberTools many={canTransferSt || hostTools} name={m.displayName}>
           {canTransferSt && (
             <button class="ct-link" onClick={() => conn.send('lobby:transferStoryteller', { pid: m.pid })}>
               Make Storyteller
@@ -547,7 +555,7 @@ function MemberRow({ m, view, me, conn }: { m: MemberView; view: LobbyRoomView; 
             </>
           )}
           <MemberModTools m={m} view={view} me={me} conn={conn} />
-        </span>
+        </MemberTools>
       )}
     </div>
   );

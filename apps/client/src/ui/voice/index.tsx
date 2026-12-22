@@ -289,11 +289,8 @@ export function VoicePanel({ conn }: { conn: RoomConnection; account: AccountVie
             <MicIcon off={badge.off} /> {badge.text}
           </span>
         )}
-        <button class="ctv-icon" onClick={() => setDebug((d) => !d)} title="Voice debug overlay" aria-pressed={debug}>
-          ⚙
-        </button>
-        <button class="ctv-icon" onClick={() => setOpen(false)} title="Collapse">
-          ▾
+        <button class="ctv-icon" onClick={() => setOpen(false)} title="Hide the voice panel">
+          Hide
         </button>
       </div>
 
@@ -409,6 +406,9 @@ export function VoicePanel({ conn }: { conn: RoomConnection; account: AccountVie
           <DeviceSettings client={client} s={s} />
           <button class="ctv-small ctv-more" onClick={() => openSettings('audio')} title="Push-to-talk key, busy-room mute, devices and sound volumes">
             Voice &amp; sound settings…
+          </button>
+          <button class="ctv-small ctv-more" onClick={() => setDebug((d) => !d)} title="Voice debug overlay" aria-pressed={debug}>
+            {debug ? 'Hide connection details' : 'Connection details'}
           </button>
           {isStoryteller && (
             <button

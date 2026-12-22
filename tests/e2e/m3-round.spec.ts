@@ -140,7 +140,7 @@ test('M3: Storyteller-guided round with 1 ST + 5 players', async ({ browser }) =
     const stPid = pidOf(st);
     let visitAt = 0;
     await step('ST fast-travels (Visit) into one player\'s home', 'ui', async () => {
-      await st.page.locator('.cts-tabs').getByRole('button', { name: 'Grimoire' }).click();
+      await st.page.locator('.cts-tabs').getByRole('button', { name: 'Players' }).click();
       visitAt = Date.now();
       await st.page.locator('.cts-grim', { has: st.page.locator('.cts-name', { hasText: visited.name }) }).getByRole('button', { name: 'Visit' }).click();
       await st.tap.until(() => gv(st)?.visitingSeat === vSeat, 10_000, 'ST visitingSeat');

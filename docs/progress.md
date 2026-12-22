@@ -2,6 +2,13 @@
 
 _Last updated: 2026-12-15 (records refresh; newest entry: "State after v3.5" in "v3 status", just above the v3.5 handoff)_
 
+## Online Grimoire and UI clean-up (2026-12-21)
+
+- The Storyteller's Grimoire (key G) sets the story in the lobby, manages every seat, guides the night and
+  teleports to houses. A Storyteller game starts only with a story and exactly as many players as characters.
+- Buttons carry words; phones fold the toolbar into Menu. Players at home get tips (`ui/hud/tips.ts`).
+- Tests: `story.room.test.ts`, `grimoire.swap.test.ts`, `tips.test.ts`, `v3-grimoire.spec.ts`, `v3-home-tips.spec.ts`.
+
 ## Environment facts (verified 2026-10-14)
 
 - Editing machine: Mac (this Claude Code session). **No code is executed here**; per user

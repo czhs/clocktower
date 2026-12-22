@@ -310,7 +310,7 @@ test('ux walkthrough', async ({ browser }) => {
     await st.tap.until(() => gv(st)?.grimoire?.length === 5, 10_000, 'grimoire');
     // (st-ui) phases are jumped with the script panel's stage cues (any cue, with a confirm when it skips ahead)
     const cueTo = async (id: string, phase: string) => {
-      if (await st.page.getByRole('button', { name: /Back to the script/ }).count()) await st.page.getByRole('button', { name: /Back to the script/ }).click();
+      if (await st.page.getByRole('button', { name: /Back to the guide/ }).count()) await st.page.getByRole('button', { name: /Back to the guide/ }).click();
       await st.page.locator(`.cts-cue[data-cue="${id}"]`).click();
       const yes = st.page.locator('.cts-armed, .cts-confirm').getByRole('button', { name: 'Yes' });
       if (await yes.first().waitFor({ timeout: 3000 }).then(() => true, () => false)) await yes.first().click();
@@ -497,6 +497,7 @@ test('ux walkthrough', async ({ browser }) => {
     // (d) kicked by the host.
     const sheet = host2.page.getByRole('dialog', { name: 'Waiting room' });
     if (await sheet.getByRole('button', { name: 'Show lobby details' }).count()) await sheet.getByRole('button', { name: 'Show lobby details' }).click();
+    await sheet.locator('.ct-member', { hasText: players[2]!.name }).getByRole('button', { name: /^Manage/ }).click();
     await sheet.locator('.ct-member', { hasText: players[2]!.name }).getByRole('button', { name: 'Kick' }).click();
     await players[2]!.page.waitForTimeout(1500);
     await snap(players[2]!.page, '18-err-kicked-d1440');

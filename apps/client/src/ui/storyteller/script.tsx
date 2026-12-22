@@ -488,10 +488,14 @@ function SetupScript({ view, send, castOf, openTools }: { view: StorytellerGameV
   return (
     <section class="cts-sec-block" aria-label="Setup">
       <h3 class="cts-script-h">{view.charactersAssigned ? 'The cast is dealt' : 'Deal the characters'}</h3>
-      {/* Travellers first: every deal skips their seats */}
-      <TravellerSetup view={view} send={send} />
-      {/* (v2.2) Random · Storyline · Pick characters · By hand (deal.tsx) */}
-      <DealChooser view={view} send={send} openHand={() => openTools('setup')} />
+      {!view.charactersAssigned && (
+        <>
+          {/* Travellers first: every deal skips their seats */}
+          <TravellerSetup view={view} send={send} />
+          {/* (v2.2) Random · Storyline · Pick characters · By hand (deal.tsx) */}
+          <DealChooser view={view} send={send} openHand={() => openTools('setup')} />
+        </>
+      )}
       {view.charactersAssigned && (
         <>
           <p class="muted cts-script-note">
@@ -504,6 +508,11 @@ function SetupScript({ view, send, castOf, openTools }: { view: StorytellerGameV
             ♫ Ring the bell → first night
           </CueButton>
           <p class="muted cts-script-note">Players walk home; the first night falls when everyone is in (or jump with the cues above).</p>
+          <details class="cts-redeal">
+            <summary>Deal again, or add Travellers</summary>
+            <TravellerSetup view={view} send={send} />
+            <DealChooser view={view} send={send} openHand={() => openTools('setup')} />
+          </details>
         </>
       )}
       <SeatGrid view={view} castOf={castOf} openTools={openTools} />

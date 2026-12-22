@@ -237,7 +237,7 @@ test('chaos: unexpected orders, refreshes, duplicate tabs and races during a rea
 
     const stPid = pidOf(st);
     await chaos(`N2 the ST refreshes while visiting ${P3.name}: the visit, panel and secrecy survive`, async (note) => {
-      await st.page.locator('.cts-tabs').getByRole('button', { name: 'Grimoire' }).click();
+      await st.page.locator('.cts-tabs').getByRole('button', { name: 'Players' }).click();
       const t0 = Date.now();
       await st.page.locator('.cts-grim', { has: st.page.locator('.cts-name', { hasText: P3.name }) }).getByRole('button', { name: 'Visit', exact: true }).click();
       await P3.tap.until(() => gv(P3).storytellerVisitingYou === true, 15_000, 'visited');
@@ -253,7 +253,7 @@ test('chaos: unexpected orders, refreshes, duplicate tabs and races during a rea
     });
 
     await chaos(`N3 ${P3.name} refreshes with a prompt open: the prompt is still there and can be answered`, async (note) => {
-      await st.page.locator('.cts-tabs').getByRole('button', { name: 'Grimoire' }).click();
+      await st.page.locator('.cts-tabs').getByRole('button', { name: 'Players' }).click();
       await st.page.locator('.cts-grim', { has: st.page.locator('.cts-name', { hasText: P3.name }) }).getByRole('button', { name: 'Prompt', exact: true }).click();
       await st.page.getByRole('button', { name: 'Send prompt' }).click();
       const pr = await P3.tap.until(() => gv(P3).prompts?.[0], 15_000, 'prompt');

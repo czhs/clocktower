@@ -468,7 +468,7 @@ export function ChatPanel({ conn }: { conn: RoomConnection; account: AccountView
         </div>
         <WhisperChip talk={talk} onToggle={() => toggleWhisper(conn)} />
         <button class="ct-chat-min" onClick={() => ((userOpened.current = false), setOpen(false))} aria-label="Minimise chat" title="Minimise chat (Esc)">
-          –
+          Hide
         </button>
       </header>
       {tab === 'chat' ? (
@@ -658,7 +658,7 @@ function WhisperChip({ talk, onToggle }: { talk: TalkView; onToggle: () => void 
       <span class="ct-talk-glyph" aria-hidden="true">
         {on ? '🤫' : '☼'}
       </span>
-      <span class="ct-talk-label">{on ? 'Whispering' : 'Normal'}</span>
+      <span class="ct-talk-label">{on ? 'Whispering' : 'Talking normally'}</span>
       <kbd aria-hidden="true">T</kbd>
     </button>
   );

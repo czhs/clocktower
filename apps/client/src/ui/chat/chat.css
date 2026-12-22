@@ -128,6 +128,8 @@
   color: var(--muted); background: #2a2736f2; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 4px 16px #0007;
   font-variant: small-caps; letter-spacing: 0.05em;
 }
+.ct-talk-label { white-space: nowrap; }
+.ct-chat-head .ct-talk-chip kbd { display: none; }
 .ct-chat-head .ct-talk-chip { margin-left: auto; margin-right: 4px; box-shadow: none; padding: 1px 7px; }
 .ct-talk-chip .ct-talk-glyph { width: 1.1em; text-align: center; color: var(--accent); font-variant: normal; }
 .ct-talk-chip kbd {

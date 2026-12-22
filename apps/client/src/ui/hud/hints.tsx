@@ -9,7 +9,6 @@ import { currentLayout } from '../../net/layout'; // (v3) the lobby's layout
 import { circleSpots, CIRCLE_SEATED_PX, type BuildingDef, type PlayerGameView, type SelfControl } from '@ct/protocol';
 import { localPlayer, type LocalPlayerState } from '../../net/localPlayer';
 import type { RoomConnection } from '../../net/room';
-import { Countdown } from './shared';
 import { townSays } from '../clock/logic';
 
 /** Own avatar control from world snapshots; re-renders only when mode/goal change. */
@@ -73,7 +72,6 @@ export function MoveHint({ view, conn }: { view: PlayerGameView; conn: RoomConne
   let short = '';
   let sticky = false;
   let tone = '';
-  let countdown = false;
   if (p === 'finished') text = null;
   else if (ctl?.mode === 'frozen') {
     text = 'The Storyteller has paused your movement.';
@@ -123,7 +121,6 @@ export function MoveHint({ view, conn }: { view: PlayerGameView; conn: RoomConne
             : 'Night is falling: walk home (your house is marked).';
       short = where === 'otherhouse' ? '⌂ Not your house' : '⌂ Walk home';
       sticky = true;
-      countdown = true;
     }
   } else if ((p === 'night' || p === 'first_night') && where === 'home') {
     text = 'Night: wait at home. The Storyteller may visit you.';
@@ -162,7 +159,6 @@ export function MoveHint({ view, conn }: { view: PlayerGameView; conn: RoomConne
   return (
     <div class={`cth-hint ${tone}${pill ? ' pill' : sticky ? '' : ' fade'}`} role="status" aria-live="polite" title={pill ? text : undefined}>
       <span>{townSays(pill && short ? short : text, view.storytellerMode)}</span>
-      {countdown && view.phaseEndsAt !== null && <Countdown endsAt={view.phaseEndsAt} />}
     </div>
   );
 }

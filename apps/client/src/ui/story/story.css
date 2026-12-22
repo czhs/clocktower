@@ -94,3 +94,9 @@
   .cty-root { top: calc(46px + var(--safe-top, 0px)); }
   .cty-panel { max-height: 64dvh; }
 }
+
+/* phones: the Storyteller has no character chip, so Story takes the top left; a player's sits under the toolbar */
+@media (max-width: 640px) {
+  .cty-root { top: calc(10px + var(--safe-top, 0px)); left: calc(12px + var(--safe-left, 0px)); transform: none; align-items: flex-start; }
+  body:has(.cth-card) .cty-root { top: calc(52px + var(--safe-top, 0px)); }
+}

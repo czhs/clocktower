@@ -220,6 +220,7 @@ function Dock({ conn, touch }: { conn: RoomConnection; touch: boolean }) {
       {waiting && character && !open && (
         <button type="button" class="cts-toggle cts-char" aria-label="Change character" title="Change character" onClick={() => openLobbyDialog('character')}>
           {has(`icon_${character}`) ? <SheetIcon art={art} frame={`icon_${character}`} scale={touch ? 3 : 2} /> : <CastPortrait id={character} size={touch ? 30 : 24} crop="bust" />}
+          <span class="cts-toggle-label">Character</span>
         </button>
       )}
       <button
@@ -232,6 +233,7 @@ function Dock({ conn, touch }: { conn: RoomConnection; touch: boolean }) {
         onClick={toggle}
       >
         <PinGlyph art={art} color={color} big />
+        <span class="cts-toggle-label">{open ? 'Close' : 'Pins'}</span>
       </button>
       {hint && !open && (
         <div class="cts-hint" role="status">

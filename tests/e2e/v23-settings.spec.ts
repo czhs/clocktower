@@ -120,8 +120,9 @@ test('settings dialog: sections, persistence, rebinding, reset, phone sheet', as
   expect((await pp.request.post(`${url}/api/auth/create`, { data: { displayName: 'Phoner' } })).ok()).toBe(true);
   await pp.goto(`${url}/lobby/${id}`);
   const pgear = pp.getByRole('button', { name: 'Settings' });
-  await expect(pgear).toBeVisible({ timeout: 30_000 });
+  await expect(pp.getByRole('button', { name: 'Menu' })).toBeVisible({ timeout: 30_000 });
   await pp.waitForTimeout(1500);
+  await pp.getByRole('button', { name: 'Menu' }).click(); // phones fold the toolbar into one Menu
   await pgear.click();
   const pd = pp.getByRole('dialog', { name: 'Settings' });
   await expect(pd).toBeVisible();

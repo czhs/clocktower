@@ -6,8 +6,8 @@
 }
 .cts-dock > * { pointer-events: auto; }
 .cts-toggle {
-  position: relative; width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center; overflow: visible;
+  position: relative; height: 38px; min-height: 0; padding: 0 12px 0 6px; border-radius: 19px; font-size: 13px;
+  display: flex; align-items: center; justify-content: center; gap: 6px; overflow: visible; color: var(--text);
   background: radial-gradient(circle at 40% 35%, #3a3346, #1b1724 75%); border: 2px solid;
   cursor: pointer; transition: transform 120ms ease-out;
 }
@@ -71,17 +71,17 @@
 
 /* touch: bigger targets, the dock sits above the voice pill on the right */
 .cts-touch { right: calc(14px + var(--safe-right, 0px)); bottom: calc(var(--cts-touch-bottom, 132px) + var(--safe-bottom, 0px)); }
-.cts-touch .cts-toggle { width: 46px; height: 46px; }
+.cts-touch .cts-toggle { width: 60px; height: 58px; padding: 2px; border-radius: 12px; flex-direction: column; gap: 1px; font-size: 11px; }
 .cts-touch .cts-panel { width: min(272px, calc(100vw - 28px)); }
 .cts-touch .cts-act { padding: 10px 8px; font-size: 15px; }
 .cts-touch .cts-swatches { grid-template-columns: repeat(4, 1fr); gap: 9px; }
 .cts-touch .cts-swatch { max-width: 40px; justify-self: center; width: 100%; }
 .cts-touch .cts-swatch.art { max-width: none; height: 44px; }
 .cts-touch .cts-small { padding: 7px 6px; font-size: 13px; }
-.cts-touch .cts-hint { bottom: 54px; }
+.cts-touch .cts-hint { bottom: 66px; }
 /* waiting room: the character button sits above the pin button, the hint goes above both */
 .cts-has-char .cts-hint { bottom: 90px; }
-.cts-touch.cts-has-char .cts-hint { bottom: 106px; }
+.cts-touch.cts-has-char .cts-hint { bottom: 130px; }
 .cts-toggle.cts-char { border-color: var(--accent, #d5b56a); box-shadow: 0 0 0 2px #3a2a10, 0 3px 10px #000a; }
 .cts-toggle.cts-char .ct-cast-portrait { border-radius: 50%; }
 

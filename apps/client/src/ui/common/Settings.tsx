@@ -106,14 +106,16 @@ export function SettingsButton({ conn, onLeave, leaveLabel }: { conn?: RoomConne
     <>
       <button
         ref={btn}
-        class="ct-tb-icon"
         aria-label="Settings"
         title="Settings"
         aria-expanded={!!open}
         aria-haspopup="dialog"
         onClick={() => (open ? close() : setOpen(lastTab()))}
       >
-        ⚙
+        <span class="ct-tb-glyph" aria-hidden="true">
+          ⚙
+        </span>{' '}
+        <span class="ct-tb-label">Settings</span>
       </button>
       {open && (
         <BodyPortal>

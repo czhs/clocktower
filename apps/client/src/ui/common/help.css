@@ -29,9 +29,9 @@
 }
 .ct-toolbar button { background: #2a2736f0; box-shadow: 0 3px 12px #0008; padding: 5px 10px; font-size: 13px; min-height: 30px; }
 .ct-tb-glyph { color: var(--accent); }
-.ct-toolbar .ct-tb-icon { width: 32px; padding: 0; font-size: 15px; color: var(--accent); }
-/* the framed-button rule (theme.css) pads every button 14px a side, which pushed the ⚙ / ? glyph off-centre */
-.ct-toolbar button.ct-tb-icon:not(.ct-link) { padding: 0; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.ct-toolbar button { white-space: nowrap; }
+.ct-tb-more { display: contents; }
+.ct-toolbar .ct-tb-menu { display: none; }
 .ct-toolbar button.primary { background: #665032f0; }
 
 /* Home compass: bottom-centre, between the chat dock and the voice panel. */
@@ -66,15 +66,21 @@
   .ct-help-head { padding-left: 14px; }
   /* Phones: compass sits above the joystick/door button row. */
   .ct-compass { bottom: calc(216px + var(--safe-bottom)); font-size: 12px; }
-  .ct-toolbar .ct-tb-label { display: none; }
+  /* Phones: one labelled Menu button; its list keeps every button's word. */
+  .ct-toolbar .ct-tb-menu { display: block; }
+  .ct-tb-more:not(.open) { display: none; }
+  .ct-tb-more.open {
+    display: flex; flex-direction: column; align-items: stretch; gap: 6px; position: absolute; right: 0; top: calc(100% + 6px); padding: 8px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 10px 30px #000b;
+  }
+  .ct-toolbar-waiting .ct-tb-more.open { top: auto; bottom: calc(100% + 6px); }
+  .ct-tb-more.open button { min-height: 42px; font-size: 15px; text-align: left; }
 }
 
 /* ⚙ Settings is a dialog now: ui/common/Settings.css (lazy chunk). */
 @media (max-width: 640px) {
   /* While waiting on a phone the lobby sheet owns the top: park the toolbar above the chat button. */
-  .ct-toolbar-waiting { top: auto; bottom: calc(216px + var(--safe-bottom)); right: calc(12px + var(--safe-right)); }
-  /* Phones: Leave lives in the settings dialog footer so the toolbar stays narrow beside the HUD. */
-  .ct-toolbar .ct-tb-leave { display: none; }
+  .ct-toolbar-waiting { top: auto; bottom: calc(272px + var(--safe-bottom)); right: calc(12px + var(--safe-right)); }
 }
 
 /* (qol) keyboard shortcut table (Keys tab) */
