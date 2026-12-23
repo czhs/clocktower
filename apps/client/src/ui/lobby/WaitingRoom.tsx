@@ -18,6 +18,7 @@ import type { RoomConnection } from '../../net/room';
 import { helpSeen, openHelp } from '../common/HowToPlay';
 import { openRulebook } from '../rulebook';
 import { CastPortrait } from '../common/castPortrait';
+import { VoiceIcon } from '../voice/VoiceIcons';
 import { CharacterPicker, characterOf, takenBy } from './CharacterPicker';
 import { copyText, SCRIPT_LABEL, shareUrl, worldOfLobby } from './finder';
 import { MODE_COPY, modeOf, timingsOf, timingsSummary } from '../clock/logic';
@@ -144,7 +145,7 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
           {/* (v3 WP6) the town badge leads the meta line, so the name keeps the whole title width */}
           <div class="muted ct-small ct-waiting-meta">
             <WorldBadge world={worldOfLobby(view)} />{' '}
-            {players.length}/{view.lobby.maxPlayers} players · {readyCount} ready
+            {players.length}/{view.storyPlayers ?? view.lobby.maxPlayers} players · {readyCount} ready
             {' · '}
             <button class="ct-link ct-waiting-script" onClick={openRulebook} title="Open the rulebook on this script">
               {SCRIPT_LABEL[view.lobby.script]}
@@ -182,7 +183,7 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
             </button>
           ))}
         {isSt && <StRequests view={view} conn={conn} />}
-        {players.length < MIN_PLAYERS && <InviteButton lobbyId={view.lobby.id} lobbyName={view.lobby.name} world={worldOfLobby(view)} />}
+        {players.length < (view.storyPlayers ?? MIN_PLAYERS) && <InviteButton lobbyId={view.lobby.id} lobbyName={view.lobby.name} world={worldOfLobby(view)} />}
         {notReady.length > 0 && players.length >= MIN_PLAYERS && (isSt || isHost || me?.ready) ? (
           <p class="ct-waiting-status muted ct-small" aria-live="polite">
             Waiting for {listNames(notReady.map((m) => m.displayName))} to press Ready
@@ -190,8 +191,7 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
           </p>
         ) : view.startBlockers.length > 0 ? (
           <p class="ct-waiting-status muted ct-small" aria-live="polite">
-            {view.startBlockers[0]}
-            {view.startBlockers.length > 1 && ` (+${view.startBlockers.length - 1} more)`}
+            {view.startBlockers.join(' · ')}
           </p>
         ) : (
           <p class="ct-waiting-status ct-ok ct-small" aria-live="polite">
@@ -221,10 +221,11 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
         aria-controls="ct-waiting-main"
         aria-expanded={!hidden}
         title={hidden ? 'Show the waiting room (Tab)' : 'Hide the waiting room (Tab)'}
+        aria-label={hidden ? 'Show the waiting room' : 'Hide the waiting room'}
         onClick={() => setHidden((h) => !h)}
       >
         <StripeArrow right={hidden} />
-        <span class="ct-sr-only">{hidden ? 'Show the waiting room' : 'Hide the waiting room'}</span>
+        <span class="ct-stripe-label">{hidden ? 'Show lobby' : 'Hide'}</span>
       </button>
     </div>
 
@@ -235,14 +236,15 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
         aria-controls="ct-players-main"
         aria-expanded={!listHidden}
         title={listHidden ? 'Show the player list (P)' : 'Hide the player list (P)'}
+        aria-label={listHidden ? 'Show the player list' : 'Hide the player list'}
         onClick={() => setListHidden((h) => !h)}
       >
         <StripeArrow right={!listHidden} />
-        <span class="ct-sr-only">{listHidden ? 'Show the player list' : 'Hide the player list'}</span>
+        <span class="ct-stripe-label">{listHidden ? 'Show players' : 'Hide'}</span>
       </button>
       <div class="ct-players-main" id="ct-players-main" hidden={listHidden}>
         <h2 class="ct-players-title">
-          Players <span class="muted">({players.length}/{view.lobby.maxPlayers})</span>
+          Players <span class="muted">({players.length}/{view.storyPlayers ?? view.lobby.maxPlayers})</span>
         </h2>
         <div class="ct-players-body">
           {auto ? (
@@ -271,13 +273,6 @@ export function WaitingRoom({ conn, onLeave }: { conn: RoomConnection; account: 
             ))}
             {players.length === 0 && <li class="muted ct-small">No players yet — use Share (top right) to invite friends.</li>}
           </ul>
-          {view.startBlockers.length > 1 && (
-            <ul class="ct-blockers">
-              {view.startBlockers.map((b) => (
-                <li key={b}>{b}</li>
-              ))}
-            </ul>
-          )}
           <RemovedList view={view} conn={conn} />
         </div>
       </div>
@@ -498,6 +493,33 @@ function ReadyButton({ conn, ready, lastOne }: { conn: RoomConnection; ready: bo
   );
 }
 
+/** (mic / speaker toggles) Their mic and speaker as they switched them (both off = voice off). */
+function MemberVoice({ voice, name }: { voice: MemberView['voice']; name: string }) {
+  const mic = !!voice?.mic;
+  const speaker = !!voice?.speaker;
+  const text = `${name}: mic ${mic ? 'on' : 'off'}, speaker ${speaker ? 'on' : 'off'}`;
+  return (
+    <span class="ct-member-voice" title={text} aria-label={text} role="img">
+      <VoiceIcon kind="mic" on={mic} scale={1} />
+      <VoiceIcon kind="speaker" on={speaker} scale={1} />
+    </span>
+  );
+}
+
+/** Someone's row: a lone Report stays a link; the host's and Storyteller's actions fold behind one Manage button. */
+function MemberTools({ many, name, children }: { many: boolean; name: string; children: preact.ComponentChildren }) {
+  const [open, setOpen] = useState(false);
+  if (!many) return <span class="ct-member-tools">{children}</span>;
+  return (
+    <>
+      <button class="ct-link ct-small" aria-expanded={open} aria-label={`Manage ${name}`} onClick={() => setOpen(!open)}>
+        {open ? 'Close' : 'Manage'}
+      </button>
+      {open && <span class="ct-member-tools ct-member-tools-open">{children}</span>}
+    </>
+  );
+}
+
 function MemberRow({ m, view, me, conn }: { m: MemberView; view: LobbyRoomView; me: MemberView | undefined; conn?: RoomConnection }) {
   const you = m.pid === view.youPid;
   // The host or the Storyteller moves the Storyteller seat; the host removes players.
@@ -509,6 +531,7 @@ function MemberRow({ m, view, me, conn }: { m: MemberView; view: LobbyRoomView; 
       <span class="ct-member-name">
         {face && <CastPortrait id={face} size={28} crop="bust" class="ct-member-face" />}
         {m.displayName}
+        <MemberVoice voice={m.voice} name={m.displayName} />
         {you && <span class="ct-badge">you</span>}
         {m.role === 'storyteller' && (
           <span class="ct-badge ct-badge-st">
@@ -525,7 +548,7 @@ function MemberRow({ m, view, me, conn }: { m: MemberView; view: LobbyRoomView; 
         <MutedBadge m={m} />
       </span>
       {conn && !you && (
-        <span class="ct-member-tools">
+        <MemberTools many={canTransferSt || hostTools} name={m.displayName}>
           {canTransferSt && (
             <button class="ct-link" onClick={() => conn.send('lobby:transferStoryteller', { pid: m.pid })}>
               Make Storyteller
@@ -547,7 +570,7 @@ function MemberRow({ m, view, me, conn }: { m: MemberView; view: LobbyRoomView; 
             </>
           )}
           <MemberModTools m={m} view={view} me={me} conn={conn} />
-        </span>
+        </MemberTools>
       )}
     </div>
   );

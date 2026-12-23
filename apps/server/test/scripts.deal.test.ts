@@ -208,7 +208,9 @@ describe('Travellers made by the Storyteller (set_traveller) and exile', () => {
     st.send('st:command', { type: 'create_nomination', nominatorSeat: 0, nomineeSeat: tSeat });
     expect((await errorFor(st, 'st:command', from)).message).toMatch(/exiled, not executed/);
     // one regular player dies first: they still vote on the exile, without spending the ghost vote
-    const deadSeat = stView(st).players.find((p) => p.seat !== tSeat)!.seat;
+    // (not the Demon: that would end the game, and players are then asked to wait)
+    const demon = stView(st).grimoire.find((g) => g.character === 'imp')!.seat;
+    const deadSeat = stView(st).players.find((p) => p.seat !== tSeat && p.seat !== demon)!.seat;
     st.send('st:command', { type: 'kill', seat: deadSeat, announce: true });
     await waitFor(() => stView(st).players.find((p) => p.seat === deadSeat)?.alive === false, 5000, 'dead');
     st.send('st:command', { type: 'exile_call', seat: tSeat, startVote: true });
@@ -247,8 +249,11 @@ describe('the host runs the waiting room; the Storyteller runs the game', () => 
     other.send('lobby:claimStoryteller', {});
     const ov = await other.view((v) => v.members.find((m) => m.pid === v.youPid)?.role === 'storyteller');
     expect(ov.youAdmin).toBe(false); // in the waiting room the Storyteller has no admin powers
-    other.send('lobby:settings', { script: 'sects-and-violets' });
+    // … except the script: the Storyteller sets the story (online Grimoire). Anything more is refused whole.
+    other.send('lobby:settings', { script: 'sects-and-violets', maxPlayers: 12 });
     expect((await errorFor(other, 'lobby:settings')).code).toBe('forbidden');
+    other.send('lobby:settings', { script: 'sects-and-violets' });
+    await host.view((v) => v.lobby.script === 'sects-and-violets' && v.lobby.maxPlayers === 10, 3000);
     other.send('lobby:kick', { pid: host.pid! });
     expect((await errorFor(other, 'lobby:kick')).code).toBe('forbidden');
     other.send('lobby:start', {});

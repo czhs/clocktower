@@ -294,9 +294,8 @@ export function StageBar({ view, send }: { view: StorytellerGameView; send: Send
     <section class="cts-stage">
       <header class="cts-stage-head">
         <button class="cts-icon" onClick={() => setOpen(!open)} aria-expanded={open}>
-          {open ? '▾' : '▸'}
+          {open ? '▾' : '▸'} <span class="cts-stage-title">Run the town</span>
         </button>
-        <span class="cts-stage-title">Stage</span>
         {view.gathering && <span class="cts-chip ok">circle gathered</span>}
         {frozen > 0 && <span class="cts-chip">❄ {frozen} frozen</span>}
         {voting && (
@@ -307,6 +306,7 @@ export function StageBar({ view, send }: { view: StorytellerGameView; send: Send
       </header>
       {open && (
         <div class="cts-stage-body">
+          <h5 class="cts-group">The circle and the day</h5>
           <div class="cts-bigrow">
             {p === 'day' ? (
               <button class={`cts-big ${view.gathering ? 'on' : ''}`} onClick={() => send({ type: 'gather', on: !view.gathering })}>
@@ -334,19 +334,10 @@ export function StageBar({ view, send }: { view: StorytellerGameView; send: Send
                 {view.day.nominationsOpen ? 'Close nominations' : 'Open nominations'}
               </button>
             )}
-            {p === 'day' && (
-              <button class="cts-big primary" onClick={() => send({ type: 'advance_phase', to: 'bedtime' })} title="Ends the day (the player on the block is executed)">
-                Ring bedtime bell
-              </button>
-            )}
-            {p === 'setup' && (
-              <button class="cts-big primary" onClick={() => send({ type: 'advance_phase', to: 'bedtime' })} title="Players walk home; the first night falls when everyone is in">
-                Ring bedtime bell (→ first night)
-              </button>
-            )}
           </div>
           {p === 'bedtime' && <BedtimeTimer view={view} send={send} />}
-          <div class="cts-bigrow">
+          {p === 'day' && <h5 class="cts-group">Vote</h5>}
+          {p === 'day' && <div class="cts-bigrow">
             <StartVote view={view} noms={noms} send={send} />
             {voting && (
               <>
@@ -359,16 +350,17 @@ export function StageBar({ view, send }: { view: StorytellerGameView; send: Send
                 </ConfirmButton>
               </>
             )}
-          </div>
+          </div>}
+          <h5 class="cts-group">Move everyone</h5>
           <div class="cts-bigrow">
             <button class="cts-big" onClick={() => send({ type: 'walk_to', who: 'all', to: { kind: 'home' } })} title="Everyone walks home at normal speed">
               Walk everyone home
             </button>
             <ConfirmButton class="cts-big" ask="Teleport everyone home?" audience={EVERYONE} onConfirm={() => send({ type: 'teleport', who: 'all', to: { kind: 'home' } })}>
-              Bring everyone home
+              Teleport everyone home
             </ConfirmButton>
             <button class={`cts-big ${teleporting ? 'on' : ''}`} onClick={() => setTeleporting(!teleporting)}>
-              Teleport…
+              Teleport to…
             </button>
             <button class="cts-big" onClick={() => send({ type: 'freeze', who: 'all', frozen: true })}>
               ❄ Freeze all
@@ -379,6 +371,10 @@ export function StageBar({ view, send }: { view: StorytellerGameView; send: Send
             <button onClick={() => send({ type: 'walk_to', who: 'all', to: null })} title="Stop every server-driven walk">
               Stop walks
             </button>
+          </div>
+          {teleporting && <TeleportAll view={view} send={send} onDone={() => setTeleporting(false)} />}
+          <h5 class="cts-group">Settings</h5>
+          <div class="cts-bigrow">
             <label class="cts-setting" title="Players' icons hang on the door of the building they are in (daytime only; never the Storyteller)">
               <input
                 type="checkbox"
@@ -398,10 +394,9 @@ export function StageBar({ view, send }: { view: StorytellerGameView; send: Send
             </label>
             <VoteSeconds view={view} send={send} />
           </div>
-          {teleporting && <TeleportAll view={view} send={send} onDone={() => setTeleporting(false)} />}
           <div class="cts-row cts-wrap">
             <button class={`cts-link ${forcing ? 'on' : ''}`} onClick={() => setForcing(!forcing)}>
-              {forcing ? '▾' : '▸'} Force phase
+              {forcing ? '▾' : '▸'} Jump to another phase
             </button>
             {forcing &&
               FORCE_PHASES.map((to) => (
@@ -439,7 +434,7 @@ function VoteSeconds({ view, send }: { view: StorytellerGameView; send: Send }) 
       <button class="cts-step" disabled={cur >= 15} onClick={() => set(cur + 0.5)} aria-label="More seconds per seat">
         +
       </button>
-      per seat
+      per seat in a vote
     </span>
   );
 }

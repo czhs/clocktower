@@ -38,30 +38,6 @@ function loadFilters(): FinderFilters {
   return DEFAULT_FILTERS;
 }
 
-/** Approximate round-trip to this game server (all lobbies are hosted here). */
-function usePing(): number | null {
-  const [ping, setPing] = useState<number | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const measure = async () => {
-      const t0 = performance.now();
-      try {
-        await fetch('/healthz', { cache: 'no-store' });
-        if (alive) setPing(Math.round(performance.now() - t0));
-      } catch {
-        if (alive) setPing(null);
-      }
-    };
-    void measure();
-    const id = setInterval(measure, 30_000);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
-  }, []);
-  return ping;
-}
-
 export function LobbyFinder({ onJoin }: { onJoin: (lobbyId: string, intent: 'player' | 'storyteller') => void }) {
   const [lobbies, setLobbies] = useState<Map<string, LobbySummary>>(new Map());
   const [loaded, setLoaded] = useState(false);
@@ -69,7 +45,6 @@ export function LobbyFinder({ onJoin }: { onJoin: (lobbyId: string, intent: 'pla
   const [attempt, setAttempt] = useState(0);
   const [filters, setFilters] = useState<FinderFilters>(loadFilters);
   const [creating, setCreating] = useState(false);
-  const ping = usePing();
   useEffect(() => whenIdle(() => void CreateLobbyModal.preload()), []);
 
   useEffect(() => {
@@ -109,6 +84,7 @@ export function LobbyFinder({ onJoin }: { onJoin: (lobbyId: string, intent: 'pla
   const world = appWorld();
   const mine = useMemo(() => lobbiesOfWorld(lobbies.values(), world), [lobbies, world]);
   const shown = useMemo(() => sortLobbies(filterLobbies(mine, filters)), [mine, filters]);
+  const filtered = filters.search !== '' || filters.status === 'all' || filters.size !== 'any' || filters.minPlayers > 0 || filters.script !== 'any';
   const set = <K extends keyof FinderFilters>(k: K, v: FinderFilters[K]) => setFilters((f) => ({ ...f, [k]: v }));
 
   return (
@@ -118,7 +94,6 @@ export function LobbyFinder({ onJoin }: { onJoin: (lobbyId: string, intent: 'pla
           <h2>Lobby finder</h2>
           <span class="muted ct-live">
             <span class="ct-dot" /> live · {mine.length} {mine.length === 1 ? 'lobby' : 'lobbies'}
-            {ping !== null && ` · ~${ping} ms`}
           </span>
         </div>
         <button class="primary" onClick={() => setCreating(true)}>
@@ -127,7 +102,7 @@ export function LobbyFinder({ onJoin }: { onJoin: (lobbyId: string, intent: 'pla
       </header>
 
       {world === 'v3' && <PhoneNote />}
-      <div class="ct-finder-filters">
+      {(mine.length > 5 || filtered) && <div class="ct-finder-filters">
         <input
           type="search"
           placeholder="Search by name"
@@ -165,7 +140,7 @@ export function LobbyFinder({ onJoin }: { onJoin: (lobbyId: string, intent: 'pla
             </option>
           ))}
         </select>
-      </div>
+      </div>}
 
       <div class="ct-lobby-list" role="list">
         {!loaded && !loadError && (

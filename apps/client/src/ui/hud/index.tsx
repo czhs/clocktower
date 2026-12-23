@@ -166,7 +166,7 @@ function PlayerHud({ view, conn }: { view: PlayerGameView; conn: RoomConnection 
           {home && <span class="cth-chip cth-house">⌂ {home.name}</span>}
           {!you.alive && <span class="cth-chip dead">{you.ghostVoteAvailable ? 'Dead · 👻 1 vote' : 'Dead'}</span>}
           {unread > 0 && <span class="cth-badge" title="New private notes">{unread}</span>}
-          {pinned && <span class="cth-pin" aria-hidden="true">▴</span>}
+          <span class="cth-pin">{open ? '▴ Close' : '▾ Open'}</span>
         </button>
         {open && (
           <>
@@ -187,7 +187,7 @@ function PlayerHud({ view, conn }: { view: PlayerGameView; conn: RoomConnection 
                 Town
               </button>
               <button class={tab === 'info' ? 'on' : ''} aria-pressed={tab === 'info'} onClick={() => setTab('info')} title="What the Storyteller told only you">
-                Notes{unread > 0 && <span class="cth-badge">{unread}</span>}
+                Told to you{unread > 0 && <span class="cth-badge">{unread}</span>}
               </button>
               <button class={tab === 'town' ? 'on' : ''} aria-pressed={tab === 'town'} onClick={() => setTab('town')} title="Public announcements so far">
                 Crier
@@ -347,14 +347,14 @@ function PlayerList({ view, conn }: { view: PlayerGameView; conn: RoomConnection
                 {p.seat === view.you.seat && <span class="muted"> (you)</span>}
               </span>
               {!p.alive && <span title={p.ghostVoteAvailable ? 'Dead — ghost vote available' : 'Dead — ghost vote spent'}>{p.ghostVoteAvailable ? '👻' : '☠'}</span>}
-              {!p.connected && <span class="muted" title="Disconnected">⚡</span>}
+              {!p.connected && <span class="muted" title="Disconnected">offline</span>}
               {p.traveller && (
                 <span class="cth-mini cth-traveller" title={`Traveller: ${charName(p.traveller)}${p.exiled ? ' (exiled)' : ''} · exiled, never executed`}>
                   {p.exiled ? 'exiled' : charName(p.traveller)}
                 </span>
               )}
-              {p.nominatedToday && <span class="cth-mini" title="Has nominated today">N</span>}
-              {p.wasNominatedToday && <span class="cth-mini" title="Was nominated today">⚖</span>}
+              {p.nominatedToday && <span class="cth-mini" title="Has nominated today">has nominated</span>}
+              {p.wasNominatedToday && <span class="cth-mini" title="Was nominated today">was nominated</span>}
               {mark && (
                 <span class={`cth-vmark ${mark}`} title={MARK[mark].title} aria-label={MARK[mark].title}>
                   {MARK[mark].glyph}
@@ -656,8 +656,8 @@ function VotePanel({ nom, view, conn }: { nom: NominationView; view: PlayerGameV
   return (
     <div class="cth-vote">
       {manual && (
-        <button class="cth-vote-hide" onClick={() => setManual(false)} title="Collapse">
-          ▴
+        <button class="cth-vote-hide" onClick={() => setManual(false)} title="Hide the vote (it goes on)">
+          Hide
         </button>
       )}
       <VoteSummary nom={nom} players={view.players} me={me} />

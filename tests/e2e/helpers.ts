@@ -859,7 +859,7 @@ export async function tapCottage(p: Player, pid: string, buildingId: string, opt
 
 /** The "Inside … with …" panel (GameScreen InsidePanel). */
 export const insidePanel = (page: Page) => page.locator('.ct-inside');
-export const leaveButton = (page: Page) => page.locator('.ct-inside').getByRole('button');
+export const leaveButton = (page: Page) => page.locator('.ct-inside-leave');
 
 /** Leave a cottage with the panel's Leave button (tap on touch devices); wait until outdoors. */
 export async function leaveByButton(p: Player, pid: string, opts: { touch?: boolean } = {}): Promise<void> {
@@ -1032,7 +1032,7 @@ export async function tapLockedCottage(p: Player, pid: string, buildingId: strin
 /**
  * (st-ui) The Storyteller panel opens in the simple "script" mode by default; the classic Now strip
  * and tabs (.cts-now-btn, Stage / Grimoire / Night order / Day / Tools / Log) live behind
- * "☰ Grimoire & tools" (remembered per viewer: localStorage ct.st.tools = '1'). Start this
+ * "☰ All tools" (remembered per viewer: localStorage ct.st.tools = '1'). Start this
  * Storyteller in tools mode (every later navigation too).
  */
 export async function storytellerToolsMode(p: Player): Promise<void> {
@@ -1048,9 +1048,9 @@ export async function storytellerToolsMode(p: Player): Promise<void> {
   });
 }
 
-/** Switch the Storyteller panel between the script and Grimoire & tools (no-op if already there). */
+/** Switch the Storyteller panel between the script and All tools (no-op if already there). */
 export async function stPanelMode(page: Page, mode: 'script' | 'tools'): Promise<void> {
-  const btn = page.getByRole('button', { name: mode === 'script' ? /Back to the script/ : /Grimoire & tools/ });
+  const btn = page.getByRole('button', { name: mode === 'script' ? /Back to the guide/ : /All tools/ });
   if (await btn.count()) await btn.first().click();
   if (mode === 'script') await expect(page.locator('.cts-script')).toBeVisible({ timeout: 15_000 });
   else await expect(page.locator('.cts-tabs')).toBeVisible({ timeout: 15_000 });

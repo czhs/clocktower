@@ -1,6 +1,6 @@
 # Unreleased (on `main` after v3.5)
 
-Status: **not gated and no deploy recorded** (2026-12-15). Prod's last recorded release is v3.5. Contract details: docs/architecture.md change log (2026-10-21, 2026-12-10). State and open items: docs/progress.md "State after v3.5".
+Status: **not gated and no deploy recorded** (checked 2026-12-22). Prod's last recorded release is v3.5. Contract details: docs/architecture.md change log (2026-10-21, 2026-12-10, 2026-12-15, 2026-12-21). State and open items: docs/progress.md "State after v3.5".
 
 ## New
 - **More scripts** (PR #6, 2026-10-21):
@@ -17,7 +17,7 @@ Status: **not gated and no deploy recorded** (2026-12-15). Prod's last recorded 
   - **Grimoire:** notes, reminder tokens from a token bank, dead and poisoned markers, a full-screen "show a character" card and a night sheet.
   - **Limits:** no town and no voice. Tables live in server memory and end on a restart.
 
-- **Talk modes** (2026-12-15, local branch):
+- **Talk modes** (2026-12-15, merged 2026-12-20 in PR #22 with the waiting-room changes below):
   - **Normal and Whispering:** T switches between them; Enter opens chat. A chip next to the chat button shows the mode.
   - **Whispering outdoors by day:** only people within 3 steps hear your voice and read your lines. Your lines are marked "(whispered)". Everyone else who can see you sees a "…" bubble instead of the text. Indoors and at night, whispering is normal talk.
   - **Chat bubbles:** each line is its own bubble for 5 seconds, up to 3 over a head. You always see your own bubbles, also as the Storyteller. A newer line pushes the older ones up, and a 4th pops the topmost with a poof. A line is readable only by people who could read it when it was sent.
@@ -28,10 +28,27 @@ Status: **not gated and no deploy recorded** (2026-12-15). Prod's last recorded 
   - **Share** (toolbar, top right) opens a centred dialog with the lobby code and the link, each with a Copy button.
   - **Lobby** (toolbar) opens a centred dialog with name, description, script, seats, Storyteller or automatic (with timings and storyline), and the chat filter. Only the host can edit; others see them read-only.
   - **Player list:** a panel on the right with the Storyteller, the players and their host and moderation tools, start blockers and removed players. **P** or its stripe hides it to the right edge. It is as tall as its content, at most down to just above the voice panel, then it scrolls.
-  - **Toolbar order:** Share · Lobby · Rules · ⚙ · ? (the ⚙ and ? glyphs are centred in their buttons).
+  - **Toolbar order:** Share · Lobby · Rules · Settings · How to play (since 2026-12-21 every button carries a word, see the UI clean-up below).
   - **Character button:** a round button with your character, the same size as the point / pin button and just above it (waiting room only), opens a centred "Change character" dialog with the picker. The point / pin button now shows the pin in your chosen colour instead of your character.
 - **Fix: talking visible without voice** (2026-12-20): the green talking outline and glyph used to reach only players who had joined voice. The server now relays who is talking to everyone who can see (and may hear) them, so players who never pressed Enable voice see it too.
 - **How to play updated** (2026-12-20): Basics covers chat bubbles, whispering (T or the chat chip, 3 steps outdoors by day, "(whispered)", the "…" bubble) and the waiting-room controls (Share, Lobby, the character button, Tab / P). Voice covers voice whispering and the green / yellow talking outlines. Day & votes mentions whispering outdoors.
+- **Online Grimoire** (clcos, 2026-12-21), the Storyteller's one screen for a human game:
+  - **In the waiting room:** "📖 Open Grimoire" sets the story: a preset, a random setup or the Storyteller's own pick of characters, on the lobby's script (the seated Storyteller may change the script too). A Storyteller game then starts only with **exactly** as many players as the story has characters, who are dealt them at random (the Drunk's seat too; the Storyteller can swap seats before the first night). Players see only the number ("2/7 players"), never the characters.
+  - **In the game** (the same button, or **G**): the ring of seats with their tokens, the next step in the middle, tonight's visits, and **Visit** buttons that teleport the Storyteller into that house.
+  - Changing the script clears a story of another script. Automatic games are unchanged.
+- **UI clean-up** (clcos, 2026-12-21):
+  - **Words on buttons:** the toolbar (Settings, How to play), chat (Hide), voice (Hide, Connection details), notebook (Notebook), the dock (Character, Pins) and the Storyteller panel (Guide, Move, Hide). The whisper chip reads "Talking normally" / "Whispering". The waiting-room stripes say "Hide" / "Show lobby" / "Show players".
+  - **Phones:** the toolbar folds into one **Menu** button.
+  - **Waiting room:** one line lists everything that blocks the start; the host's and Storyteller's actions on a player sit behind **Manage** (a lone Report stays a link).
+  - **Storyteller panel:** tools grouped, no duplicate phase buttons; the Grimoire tab is called Players.
+  - **Small windows:** the toolbar, the clock and the Story panel no longer overlap; on phones panels, tips, hints and chips no longer cover each other.
+- **Tips at home** (clcos, 2026-12-21): a player in their own house gets a tips card: what is happening now (night, bedtime, dawn), their character and team, then how things work (character card, private talks, whispering, notebook, nominating, voting, dying, the rules). It turns by itself, steps aside while the Storyteller visits or a question is open, and has Next, Back and Hide tips (remembered).
+- **Follow camera outdoors** (clcos, 2026-12-21): the 3D camera follows the player on and off the square, so the recentring jump at the edge of the square is gone. Vote, door and teleport transitions are still the old stepped ones.
+- **How to play, keys** (2026-12-22): How to play and the Settings key list gain **G** (Storyteller: Grimoire); How to play also covers the renamed chip, the Character / Pins buttons, the phone Menu and the tips at home. The Grimoire line came with the Online Grimoire.
+- **Voice: two switches** (2026-12-22): the Voice panel is now just **Mic** and **Speaker**, like a video call. Each shows its state: gold when on, grey with a red slash when off. **V** (the rebindable mic key, also a mouse button) or Mic turns the mic on and off; **B** or Speaker does the same for hearing others. The two are independent: V only changes the mic, B only the speaker (pressing V while voice is off turns on just the mic). There is no separate Enable button. Gone: push-to-talk / open-mic, Mute / Deafen, the hold button and the transmitting bar. Settings → Audio & voice keeps the mic key, devices and "Join busy rooms muted", and gains **Connection details**. The player list shows a small mic and speaker icon for everyone (new C2S `voice:state`, see architecture.md).
+- **Notebook in the waiting room** (2026-12-22): the Notebook button and N work before the game too. There it is a private scratchpad saved only in this browser, per lobby. Once the game starts, those notes stay readable and editable under the game notebook as "Waiting-room notes".
+- **Notebook button at the bottom** (2026-12-22): the Notebook button is now a pill at the bottom of the screen, left of Pins, styled like Character and Pins. It used to sit at the left end of the top toolbar.
+- **Notebook: role-guess strip** (2026-12-22): the top of the notebook is a sideways strip of the players (not the Storyteller). Each card has their character portrait, name and a role guess limited to the lobby's script (a custom script offers every regular character). In the game you can guess anyone, yourself included, and the guess saves with the notebook. The seat rows show it as an icon and lost their own role dropdown. In the waiting room, trying to guess shows a short "The game hasn't started yet" strip in the chat's "Slow down" style. The drawer is now fully opaque.
 - **Local preview voice** (2026-12-16): `docker compose up` also starts a dev-mode LiveKit server on 127.0.0.1 (ports 7880, 7881/tcp, 7882/udp), and the app shares its network. Voice works in the local preview without any account. The `CT_LOCAL_LIVEKIT_*` variables still point it elsewhere.
 
 ## Known issues (unreleased)
@@ -39,6 +56,7 @@ Status: **not gated and no deploy recorded** (2026-12-15). Prod's last recorded 
 - Table rooms have no per-message rate limit.
 - No e2e spec covers Table mode or the Rulebook.
 - Talk modes: whisper privacy relies on LiveKit publisher permissions and was not tried with real microphones on LiveKit. The Storyteller outdoors and out of range does not hear a whisper either. No e2e spec covers talk modes.
+- Online Grimoire: a human Storyteller game cannot start until the Storyteller sets a story (`REQUIRE_STORY`, on by default except `APP_ENV=test`). Until then the start blockers read "The Storyteller has not set the story yet (Open Grimoire)".
 - Everything in "Known issues (v3.5)" below still applies.
 
 # Clocktower Town v3.5

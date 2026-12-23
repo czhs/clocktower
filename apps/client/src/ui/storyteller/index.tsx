@@ -7,7 +7,7 @@
 // Rendered only for the seated Storyteller (the server sends a StorytellerGameView only to them).
 // (st-ui) Default = the simple "script" panel (script.tsx): phase stage cues + only what this moment
 // needs (tonight's visits / the day's few buttons). Everything above stays reachable, unchanged,
-// behind the "Grimoire & tools" toggle (remembered per viewer: localStorage ct.st.tools = '1').
+// behind the "All tools" toggle (remembered per viewer: localStorage ct.st.tools = '1').
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { PLAYABLE_IDS } from '@ct/assets';
 import {
@@ -29,6 +29,7 @@ import { useStore } from '../../net/store';
 import { charName, CharacterSelect, Countdown, friendlyError, phaseTitle, ScriptCtx, scriptPool, seatLabel, VoteClock } from '../hud/shared';
 import { ConfirmButton, deathEffects, EVERYONE, noExecutionEffects, only, PickBanner, StageBar, StageTab, StatusBadges, Toggle } from './stage';
 import { PhaseStageBar, ScriptView, type CastOf, type OpenTools } from './script';
+import { Grimoire } from './grimoire';
 import { reducedMotion } from '../../game/fx/motion';
 import './storyteller.css';
 
@@ -42,6 +43,9 @@ interface ComposerState {
   prompt: PromptSpecInput;
   info: InfoSpecInput;
 }
+
+/** A key press meant for a text field, not for a shortcut. */
+const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 
 const EMPTY_PROMPT: PromptSpecInput = { kind: 'choose_players', title: 'Choose a player', minTargets: 1, maxTargets: 1, allowSelf: true, allowDead: true };
 const EMPTY_INFO: InfoSpecInput = { text: '' };
@@ -101,7 +105,7 @@ export function StPanel({ view, conn, practice }: { view: StorytellerGameView; c
     lsSet(LS_DOCK, next);
   };
   const [tab, setTab] = useState<Tab>(view.phase === 'setup' ? 'setup' : 'grimoire');
-  // Simple script (default) or the full Grimoire & tools.
+  // Simple script (default) or all the tools.
   const [tools, setToolsState] = useState(() => lsGet(LS_TOOLS) === '1');
   const setTools = (v: boolean) => {
     setToolsState(v);
@@ -159,20 +163,57 @@ export function StPanel({ view, conn, practice }: { view: StorytellerGameView; c
     setTools(true);
   };
   const alerts = unseenAlerts(view.alerts, dismissedAlerts);
+  // (online grimoire) The full Grimoire over the town. A game whose story was dealt at the start opens with it.
+  const [full, setFull] = useState(() => !practice && view.phase === 'setup' && !!view.charactersAssigned);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyG' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+      if (document.querySelector('[aria-modal="true"]:not(.ctg)')) return;
+      e.preventDefault();
+      setFull((f) => !f);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const grimoireButton = (
+    <button class="primary cts-open-grimoire" onClick={() => setFull(true)} title="Everyone's characters, the night guide and visits (G)">
+      📖 Open Grimoire
+    </button>
+  );
+  const grimoire = full && (
+    <Grimoire
+      view={view}
+      lobby={lobby}
+      send={send}
+      castOf={castOf}
+      openTools={(t, seat) => {
+        setOpen(true);
+        openTools(t, seat);
+      }}
+      error={error}
+      practice={!!practice}
+      onClose={() => setFull(false)}
+      onVisit={() => {
+        setFull(false);
+        setOpen(true);
+        setTools(false);
+      }}
+    />
+  );
 
   if (!open)
     return (
+      <ScriptCtx.Provider value={lobby?.lobby.script}>
+      {grimoire}
       <div class={`cts-slim dock-${dock}`} role="region" aria-label="Storyteller (collapsed)">
         <div class="cts-slim-row">
-          <button class="cts-slim-open" onClick={() => setOpen(true)} title="Open the Grimoire">
-            ☾{alerts.length > 0 && <span class="cts-badge">{alerts.length}</span>}
+          <button class="cts-slim-open" onClick={() => setOpen(true)} title="Open the guide" aria-label="Open the guide">
+            Guide{alerts.length > 0 && <span class="cts-badge">{alerts.length}</span>}
           </button>
+          {grimoireButton}
           <span class="cts-now-phase">{phaseTitle(view.phase, view.dayNumber)}</span>
           {view.phaseEndsAt !== null && <Countdown endsAt={view.phaseEndsAt} />}
           <NextButton view={view} send={send} goTab={(t) => { setTab(t); setOpen(true); }} />
-          <button class="cts-icon" onClick={toggleDock} title={`Dock on the ${dock === 'left' ? 'right' : 'left'}`}>
-            ⇆
-          </button>
         </div>
         {error && (
           <div class="cts-error" role="alert">
@@ -184,15 +225,16 @@ export function StPanel({ view, conn, practice }: { view: StorytellerGameView; c
         )}
         <PickBanner />
       </div>
+      </ScriptCtx.Provider>
     );
 
   const offline = view.players.filter((x) => !x.connected);
   return (
     // Every character picker inside the panel lists this lobby's script first (ScriptCtx).
     <ScriptCtx.Provider value={lobby?.lobby.script}>
+    {grimoire}
     <aside class={`cts dock-${dock} ${tools ? 'cts-mode-tools' : 'cts-mode-script'}${reducedMotion() ? ' cts-still' : ''}${practice ? ' cts-practice' : ''}`} aria-label={practice ? 'Storyteller (practice)' : 'Storyteller'}>
       <header class="cts-head">
-        <span class="cts-title">Storyteller</span>
         <span class="cts-head-phase">{phaseTitle(view.phase, view.dayNumber)}</span>
         {view.phaseEndsAt !== null && <Countdown endsAt={view.phaseEndsAt} />}
         {view.timerHeld ? <span class="cts-chip">held</span> : view.timerPaused && <span class="cts-chip">paused (you were away)</span>}
@@ -207,10 +249,10 @@ export function StPanel({ view, conn, practice }: { view: StorytellerGameView; c
           {view.canUndo && view.undoLabel && <span class="cts-undo-what"> {view.undoLabel}</span>}
         </button>
         <button class="cts-icon" onClick={toggleDock} title={`Dock on the ${dock === 'left' ? 'right' : 'left'}`} aria-label="Move the panel to the other side">
-          ⇆
+          Move
         </button>
-        <button class="cts-icon" onClick={() => setOpen(false)} title="Collapse to a slim bar" aria-label="Collapse the panel">
-          ▁
+        <button class="cts-icon" onClick={() => setOpen(false)} title="Collapse to a slim bar" aria-label="Hide the panel">
+          Hide
         </button>
       </header>
       {practice && (
@@ -224,6 +266,7 @@ export function StPanel({ view, conn, practice }: { view: StorytellerGameView; c
           </button>
         </div>
       )}
+      {grimoireButton}
       <PhaseStageBar view={view} send={send} />
       {tools && view.visitingSeat !== null && (
         <div class="cts-visitbar">
@@ -265,7 +308,7 @@ export function StPanel({ view, conn, practice }: { view: StorytellerGameView; c
               .filter((t) => t !== 'setup' || view.phase === 'setup')
               .map((t) => (
                 <button key={t} class={tab === t || (t === 'stage' && tab === 'setup' && view.phase !== 'setup') ? 'on' : ''} onClick={() => setTab(t)}>
-                  {t === 'night' ? 'Night order' : t[0]!.toUpperCase() + t.slice(1)}
+                  {t === 'night' ? 'Night order' : t === 'grimoire' ? 'Players' : t[0]!.toUpperCase() + t.slice(1)}
                 </button>
               ))}
           </nav>
@@ -286,8 +329,8 @@ export function StPanel({ view, conn, practice }: { view: StorytellerGameView; c
           <ScriptView view={view} send={send} castOf={castOf} openTools={openTools} />
         </div>
       )}
-      <button class={`cts-toolsbtn ${tools ? 'on' : ''}`} aria-expanded={tools} onClick={() => setTools(!tools)} title={tools ? 'Back to the simple script' : 'The full Grimoire, statuses, tools, log, stage map, doors…'}>
-        {tools ? '◂ Back to the script' : '☰ Grimoire & tools'}
+      <button class={`cts-toolsbtn ${tools ? 'on' : ''}`} aria-expanded={tools} onClick={() => setTools(!tools)} title={tools ? 'Back to the simple script' : 'Every control: statuses, tools, log, stage map, doors…'}>
+        {tools ? '◂ Back to the guide' : '☰ All tools'}
       </button>
     </aside>
     </ScriptCtx.Provider>
@@ -499,7 +542,6 @@ function nameOfSeat(view: StorytellerGameView, seat: number): string {
 
 function PhaseControls({ view, send }: { view: StorytellerGameView; send: Send }) {
   const p = view.phase;
-  const pending = view.pendingDeaths ?? [];
   const voteRunning = p === 'day' && !!view.day?.nominations.some((n) => n.status === 'voting');
   const pr = view.phase === 'finished' ? null : view.pendingResult;
   if (pr)
@@ -517,6 +559,7 @@ function PhaseControls({ view, send }: { view: StorytellerGameView; send: Send }
         <span class="muted">Or undo (↶) the last action if it was a mistake.</span>
       </div>
     );
+  if (p === 'dawn') return null; // the one step, Start the day, is the big button above
   const block = p === 'day' && view.day && view.day.executedSeat === null ? view.day.onTheBlock : null;
   return (
     <div class="cts-controls">
@@ -548,17 +591,12 @@ function PhaseControls({ view, send }: { view: StorytellerGameView; send: Send }
         </ConfirmButton>
       )}
       {(p === 'first_night' || p === 'night') && (
-        <button class="primary" onClick={() => send({ type: 'advance_phase', to: 'dawn' })} title="Review the night; nothing is announced yet">
+        <button onClick={() => send({ type: 'advance_phase', to: 'dawn' })} title="Review the night; nothing is announced yet">
           Dawn: review deaths
         </button>
       )}
-      {p === 'dawn' && (
-        <button class="primary" onClick={() => send({ type: 'advance_phase', to: 'day' })}>
-          Start the day{pending.length ? ` (${pending.length} death${pending.length > 1 ? 's' : ''} announced)` : ''}
-        </button>
-      )}
       {p === 'day' && (
-        <button class="primary" onClick={() => send({ type: 'advance_phase', to: 'bedtime' })} title={voteRunning ? 'A vote is running: close it first (Stage)' : undefined}>
+        <button onClick={() => send({ type: 'advance_phase', to: 'bedtime' })} title={voteRunning ? 'A vote is running: close it first (Stage)' : undefined}>
           Ring bedtime bell
         </button>
       )}

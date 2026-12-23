@@ -19,7 +19,7 @@ import {
   type LobbyRoomView,
 } from './lobby.js';
 import { StCommand, type StorytellerGameView } from './storyteller.js';
-import { VoiceAnnounceMsg, VoiceStatusMsg, type VoiceGrant, type VoiceRevoke, type VoiceUnavailable } from './voice.js';
+import { VoiceAnnounceMsg, VoiceStateMsg, VoiceStatusMsg, type VoiceGrant, type VoiceRevoke, type VoiceUnavailable } from './voice.js';
 import { MoveMsg, UseDoorMsg, type WorldSnapshot, type WorldTeleport } from './world.js';
 import type { Snap2Frame } from './snapshotCodec.js';
 import { EmoteMsg, PinClearMsg, PinDropMsg, PinRemoveMsg, type EmoteEvent } from './social.js';
@@ -85,6 +85,7 @@ export const C2S = {
   // voice
   'voice:status': VoiceStatusMsg,
   'voice:announce': VoiceAnnounceMsg,
+  'voice:state': VoiceStateMsg,
   // (talk modes) normal / whispering, see talk.ts + talkShared.ts
   'talk:mode': TalkModeMsg,
   'talk:speaking': TalkSpeakingMsg,

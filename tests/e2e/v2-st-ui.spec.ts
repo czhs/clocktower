@@ -227,7 +227,7 @@ test('v2 Storyteller script panel: setup → first night visits → day → nomi
   await expect(page.locator('.cts-tabs')).toBeVisible();
   await expect(page.locator('.cts-pcard')).toBeVisible();
   await shot(page, '13-grimoire-and-tools');
-  await page.getByRole('button', { name: /Back to the script/ }).click();
+  await page.getByRole('button', { name: /Back to the guide/ }).click();
   await expect(page.locator('.cts-script')).toBeVisible();
 
   // ---- ring the bedtime bell (confirm: the block is executed) → night --------------------------

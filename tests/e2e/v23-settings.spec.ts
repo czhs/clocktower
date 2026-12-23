@@ -47,7 +47,7 @@ test('settings dialog: sections, persistence, rebinding, reset, phone sheet', as
   page.on('pageerror', (e) => errors.push(e.message));
   expect((await page.request.post(`${url}/api/auth/create`, { data: { displayName: 'Tester' } })).ok()).toBe(true);
   await page.goto(`${url}/lobby/${id}`);
-  const gear = page.getByRole('button', { name: 'Settings' });
+  const gear = page.getByRole('button', { name: 'Settings', exact: true });
   await expect(gear).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1500);
   await gear.click();
@@ -119,9 +119,10 @@ test('settings dialog: sections, persistence, rebinding, reset, phone sheet', as
   const pp = await phone.newPage();
   expect((await pp.request.post(`${url}/api/auth/create`, { data: { displayName: 'Phoner' } })).ok()).toBe(true);
   await pp.goto(`${url}/lobby/${id}`);
-  const pgear = pp.getByRole('button', { name: 'Settings' });
-  await expect(pgear).toBeVisible({ timeout: 30_000 });
+  const pgear = pp.getByRole('button', { name: 'Settings', exact: true });
+  await expect(pp.getByRole('button', { name: 'Menu' })).toBeVisible({ timeout: 30_000 });
   await pp.waitForTimeout(1500);
+  await pp.getByRole('button', { name: 'Menu' }).click(); // phones fold the toolbar into one Menu
   await pgear.click();
   const pd = pp.getByRole('dialog', { name: 'Settings' });
   await expect(pd).toBeVisible();

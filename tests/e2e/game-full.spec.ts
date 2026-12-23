@@ -151,7 +151,7 @@ test('full game: 1 Storyteller + 5 players, every phase through the real UI', as
       await dialog.getByLabel(/storyteller seat/i).check();
       await dialog.getByRole('button', { name: 'Create', exact: true }).click();
       await st.page.waitForURL(/\/lobby\/[A-Za-z0-9_-]{4,32}$/);
-      const url = await st.page.getByLabel('Share link').inputValue();
+      const url = await st.page.url();
       expect(new URL(url).pathname).toBe(new URL(st.page.url()).pathname);
       await st.tap.until(() => lv(st)?.members.find((m: any) => m.pid === pidOf(st))?.role === 'storyteller', 15_000, 'ST seat');
       return url;
@@ -204,6 +204,8 @@ test('full game: 1 Storyteller + 5 players, every phase through the real UI', as
       for (let k = 0; k < 8 && !good(g); k++) {
         await stPanelMode(st.page, 'script');
         const before = JSON.stringify(g.map((e: any) => e.character));
+        const fold = st.page.locator('details.cts-redeal:not([open]) > summary'); // the deal controls fold away once dealt
+        if (await fold.count()) await fold.click();
         await st.page.getByRole('button', { name: /Deal again/ }).click();
         if (await st.page.locator('.cts-confirm, .cts-armed').count()) await confirmYes(st.page).catch(() => undefined);
         g = await st.tap.until(() => JSON.stringify(gv(st)?.grimoire?.map((e: any) => e.character)) !== before && gv(st).grimoire, 15_000, 're-dealt');
@@ -356,7 +358,7 @@ test('full game: 1 Storyteller + 5 players, every phase through the real UI', as
         await st.page.locator('.cts-tabs').getByRole('button', { name: 'Night order' }).click();
         await stepRow(stepV.id).getByRole('button', { name: 'Visit', exact: true }).click();
       } else {
-        await st.page.locator('.cts-tabs').getByRole('button', { name: 'Grimoire' }).click();
+        await st.page.locator('.cts-tabs').getByRole('button', { name: 'Players' }).click();
         await st.page.locator('.cts-grim', { has: st.page.locator('.cts-name', { hasText: who.name }) }).getByRole('button', { name: 'Visit', exact: true }).click();
       }
     };
@@ -392,14 +394,14 @@ test('full game: 1 Storyteller + 5 players, every phase through the real UI', as
         text = `You hear a raven at midnight ${suffix}.`;
         note('no info step tonight: info sent from Grimoire & tools');
         await stPanelMode(st.page, 'tools');
-        await st.page.locator('.cts-tabs').getByRole('button', { name: 'Grimoire' }).click();
+        await st.page.locator('.cts-tabs').getByRole('button', { name: 'Players' }).click();
         await st.page.locator('.cts-grim', { has: st.page.locator('.cts-name', { hasText: A.name }) }).getByRole('button', { name: 'Info', exact: true }).click();
         await st.page.getByPlaceholder('What they learn…').fill(text);
         await st.page.getByRole('button', { name: 'Send info', exact: true }).click();
       }
       await A.tap.until(() => gv(A).info?.some((i: any) => i.text === text), 15_000, 'A got the info');
       await A.page.locator('.cth-card-head').click();
-      await A.page.locator('.cth-tabs').getByRole('button', { name: /Notes/ }).click();
+      await A.page.locator('.cth-tabs').getByRole('button', { name: /Told to you/ }).click();
       await expect(A.page.locator('.cth-log')).toContainText(text.slice(0, 30));
       await shot(A.page, '07-night-visit-info');
       await A.page.locator('.cth-card-head').click();
@@ -424,7 +426,7 @@ test('full game: 1 Storyteller + 5 players, every phase through the real UI', as
       } else if (promptStep) note(`${B.name}'s step has no prompt: Grimoire prompt instead`);
       if (!promptStep?.prompt) {
         await stPanelMode(st.page, 'tools');
-        await st.page.locator('.cts-tabs').getByRole('button', { name: 'Grimoire' }).click();
+        await st.page.locator('.cts-tabs').getByRole('button', { name: 'Players' }).click();
         await st.page.locator('.cts-grim', { has: st.page.locator('.cts-name', { hasText: B.name }) }).getByRole('button', { name: 'Prompt', exact: true }).click();
         await st.page.getByRole('button', { name: 'Send prompt' }).click();
       }
@@ -734,7 +736,7 @@ test('full game: 1 Storyteller + 5 players, every phase through the real UI', as
     // ============================================================== 8. ST overrides
     const target = alive2.find((p) => !isDemon(seatOf(p)) && p !== ghost)!;
     await step(`8a undo a wrong kill: ST kills ${target.name} by mistake, then ↶ Undo restores them for everyone`, 'ui', async () => {
-      await st.page.locator('.cts-tabs').getByRole('button', { name: 'Grimoire' }).click();
+      await st.page.locator('.cts-tabs').getByRole('button', { name: 'Players' }).click();
       await armConfirm(st.page, st.page.locator('.cts-grim', { has: st.page.locator('.cts-name', { hasText: target.name }) }).getByRole('button', { name: 'Kill', exact: true }));
       for (const p of players) await p.tap.until(() => gv(p).players.find((x: any) => x.seat === seatOf(target))?.alive === false, 10_000, 'kill public');
       await st.page.getByRole('button', { name: '↶ Undo' }).click();

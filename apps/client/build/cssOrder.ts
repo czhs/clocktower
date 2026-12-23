@@ -36,7 +36,8 @@ export const CSS_ORDER = [
   'ui/chat/chat.css',
   'ui/social/pie.css',
   'ui/rulebook/rulebook.css', // rulebook Grimoire (lazy chunk)
-  'ui/table/table.css', // table mode (lazy chunk)
+  'ui/table/table.css', // table mode + the online Grimoire (lazy chunks)
+  'ui/storyteller/grimoire.css', // the Storyteller's Grimoire (lazy chunk; after table.css)
   'ui/common/theme.css',
   // late: loaded after the theme since they were added (lazy dialogs); they rely on it
   'ui/common/Settings.css',

@@ -466,7 +466,7 @@ async function play(browser: import('@playwright/test').Browser, base: string) {
       addSegment('night', 'ada', bellAt - 0.4, now());
       await camA.stop();
       // the Storyteller watches night fall over the square (panel folded away)
-      await st.page.getByRole('button', { name: 'Collapse the panel' }).click();
+      await st.page.getByRole('button', { name: 'Hide the panel' }).click();
       await stTo(onSquare(Math.PI / 2, 0.2));
       await sleep(1500);
       await camST.start();

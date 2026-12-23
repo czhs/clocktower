@@ -1,14 +1,14 @@
 // OWNED BY rules-storyteller. (v2.2) Waiting-room hook for the seated Storyteller: the
-// "Storyteller tools" button and the lazily loaded preparation panel (prepare.tsx, its own chunk;
+// "Open Grimoire" button and the lazily loaded story setup (lobbyGrimoire.tsx, its own chunk;
 // prefetched on idle as soon as the button shows). Players never render this.
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { RoomConnection } from '../../net/room';
 import { lazyComponent, whenIdle } from '../common/lazy';
 
-const StPrepare = lazyComponent(
-  () => import('./prepare').then((m) => m.StPrepare),
-  (failed) => (failed ? <p class="ct-error ct-small">The Storyteller tools could not be loaded. Reload the page to try again.</p> : null),
+const LobbyGrimoire = lazyComponent(
+  () => import('./lobbyGrimoire').then((m) => m.LobbyGrimoire),
+  (failed) => (failed ? <p class="ct-error ct-small">The Grimoire could not be loaded. Reload the page to try again.</p> : null),
   { reloadOnFail: true },
 );
 
@@ -33,15 +33,15 @@ function BodyPortal({ children }: { children: ComponentChildren }) {
 
 export function StPrepareButton({ conn }: { conn: RoomConnection }) {
   const [open, setOpen] = useState(false);
-  useEffect(() => whenIdle(() => void StPrepare.preload()), []);
+  useEffect(() => whenIdle(() => void LobbyGrimoire.preload()), []);
   return (
     <>
-      <button class={open ? 'on' : ''} aria-expanded={open} onClick={() => setOpen((o) => !o)} title="Prepare the game: how to deal, timers, settings — and practise the Storyteller panel">
-        ☾ Storyteller tools
+      <button class="primary ct-open-grimoire" aria-expanded={open} onClick={() => setOpen(true)} title="Set the story, the timers and the table rules">
+        📖 Open Grimoire
       </button>
       {open && (
         <BodyPortal>
-          <StPrepare conn={conn} onClose={() => setOpen(false)} />
+          <LobbyGrimoire conn={conn} onClose={() => setOpen(false)} />
         </BodyPortal>
       )}
     </>

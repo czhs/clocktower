@@ -19,11 +19,17 @@ export interface StartCheckInput {
   players: { connected: boolean; ready: boolean }[];
   /** (multi-script) an automatic game on a custom script: nothing to deal at random. */
   autoCustomScript?: boolean;
+  /**
+   * (online grimoire) Players the Storyteller's story needs, exactly; null = they have not set one
+   * yet; undefined = no story rule (automatic games).
+   */
+  storyPlayers?: number | null;
 }
 
 /**
  * Start rule (documented decision): the seated Storyteller starts the game when there are
- * MIN_PLAYERS..maxPlayers players, everyone is connected, and every player has pressed Ready.
+ * exactly as many players as the Storyteller's story has characters (MIN_PLAYERS..maxPlayers when no
+ * story applies), everyone is connected, and every player has pressed Ready.
  */
 export function startBlockers(s: StartCheckInput): string[] {
   const out: string[] = [];
@@ -31,7 +37,10 @@ export function startBlockers(s: StartCheckInput): string[] {
   if (!s.storyteller) out.push('No Storyteller is seated');
   else if (!s.storyteller.connected) out.push('The Storyteller is disconnected');
   const n = s.players.length;
-  if (n < MIN_PLAYERS) out.push(`Need at least ${MIN_PLAYERS} players (have ${n})`);
+  if (s.storyPlayers === null && s.storyteller) out.push('The Storyteller has not set the story yet (Open Grimoire)');
+  if (typeof s.storyPlayers === 'number') {
+    if (n !== s.storyPlayers) out.push(`The story needs exactly ${s.storyPlayers} players (have ${n})`);
+  } else if (n < MIN_PLAYERS) out.push(`Need at least ${MIN_PLAYERS} players (have ${n})`);
   if (n > s.maxPlayers) out.push(`Too many players (max ${s.maxPlayers})`);
   const away = s.players.filter((p) => !p.connected).length;
   if (away) out.push(`${away} player${away === 1 ? ' is' : 's are'} disconnected`);

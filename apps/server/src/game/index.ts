@@ -12,7 +12,7 @@
 //     other command goes through the rules engine, which only advises (alerts), never gates.
 //   * structured info logs: phase changes, nominations, tallies, executions, ST command types and
 //     rejected actions. Never characters, prompt/info contents or (at night) ST targets.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { townLayout } from '@ct/assets';
 import { homeBuilding, seatOfBuilding, type TownLayout } from '@ct/protocol';
 import type { AnnouncementView, C2SParsed, DirectoryPhase, GamePhase, PlayerGameView, StCommand, StorytellerGameView } from '@ct/protocol';
@@ -27,6 +27,10 @@ import {
   setPlayerConnected,
   setStorytellerConnected,
   setVisiting,
+  randomTableStory,
+  tableBagProblems,
+  tableStoryBag,
+  tableStoryById,
   tick as rulesTick,
   type CommandResult,
   type Effect,
@@ -40,7 +44,7 @@ import { attachRecorder, GameRecorder, type RecordTrigger } from '../records/ind
 // (auto-st, v2.1) The town clock (every game) + the automatic Storyteller (storytellerMode 'auto').
 import { AUTO_DEFAULTS, type AutoTimings, type DayClockView, type StorytellerMode } from '@ct/protocol';
 // (v2.2) storylines + the Storyteller's pre-game settings ('prepare', waiting room)
-import { CHARACTER_INFO, DEFAULT_BEDTIME_SECONDS, DEFAULT_ST_SETTINGS, storylineById, storylineProblem, type StPrepareView, type StorylineId } from '@ct/protocol';
+import { CHARACTER_INFO, DEFAULT_BEDTIME_SECONDS, DEFAULT_ST_SETTINGS, storylineById, storylineProblem, type ScriptId, type StPrepareView, type StStoryPick, type StStoryView, type StorylineId } from '@ct/protocol';
 import { addFalseInfoSuggestions } from './falseInfo.js';
 import { BedtimeMirror, DayClock, autoClockOptions, createAutoStoryteller, relabelForAuto, type AutoCapableGame, type AutoClockOptions, type AutoPort, type AutoStoryteller } from '../auto/index.js';
 
@@ -103,6 +107,21 @@ const PUBLIC_SEAT_COMMANDS = new Set<StCommand['type']>([
 const PREPARED = new Map<string, StPrepareView>();
 const PREPARED_MAX = 2000;
 
+/** (online grimoire) The exact characters of a picked story; throws with a message for the Storyteller. */
+export function resolveStory(script: ScriptId, pick: StStoryPick): StStoryView {
+  const { storyId, playerCount: n } = pick;
+  if (storyId === 'custom') {
+    const characters = pick.characters ?? [];
+    const { errors } = tableBagProblems(characters, script, n);
+    if (errors.length) throw new Error(errors[0]);
+    return { script, storyId, name: 'Your own characters', characters: [...characters] };
+  }
+  if (script === 'custom') throw new Error('A custom script has no preset stories: choose the characters yourself');
+  const story = storyId === 'random' ? randomTableStory(script, () => randomInt(2 ** 32) / 2 ** 32) : tableStoryById(storyId);
+  if (!story || story.script !== script) throw new Error('That story is not on this script');
+  return { script, storyId, name: storyId === 'random' ? 'Random setup' : story.name, characters: tableStoryBag(story, n) };
+}
+
 export function createGameModule(host: RoomHost, opts: GameModuleOptions = {}): AutoCapableGame {
   const opts0 = opts;
   /** (v2.2) automatic games: the host's storyline (null = random). */
@@ -131,6 +150,18 @@ export function createGameModule(host: RoomHost, opts: GameModuleOptions = {}): 
     if (p.settings?.doorTags !== undefined) next.settings.doorTags = p.settings.doorTags;
     if (p.settings?.voteSeconds !== undefined) next.settings.voteSeconds = p.settings.voteSeconds;
     if (p.settings?.pamphlets !== undefined) next.settings.pamphlets = p.settings.pamphlets;
+    if (p.story === null) {
+      delete next.story;
+      if (next.deal === 'story') next.deal = 'manual';
+    } else if (p.story) {
+      try {
+        next.story = resolveStory(host.script(), p.story);
+        next.deal = 'story';
+      } catch (e) {
+        return err('invalid', e instanceof Error ? e.message : 'That story cannot be used');
+      }
+    }
+    if (next.deal === 'story' && !next.story) return err('invalid', 'Pick a story first');
     if (next.deal === 'storyline' && !next.storyline) return err('invalid', 'Pick a storyline first');
     PREPARED.delete(host.lobbyId);
     PREPARED.set(host.lobbyId, next);
@@ -161,6 +192,15 @@ export function createGameModule(host: RoomHost, opts: GameModuleOptions = {}): 
         return;
       }
       cmd = { type: 'deal_preset', storyline: def.id };
+    }
+    if (p.deal === 'story') {
+      if (!p.story || p.story.characters.length !== s.players.length) {
+        noteStoryteller(s, host.now(), 'The story does not fit the players: deal the characters yourself');
+        return;
+      }
+      // Like coins from a bag: the Drunk's seat is random too (the Storyteller can swap seats before the first night).
+      const drunkSeat = p.story.characters.includes('drunk') ? s.players[randomInt(s.players.length)]!.seat : undefined;
+      cmd = { type: 'deal_bag', characters: [...p.story.characters], allowNonstandard: true, ...(drunkSeat !== undefined ? { drunkSeat } : {}) };
     }
     const before = snap(s);
     const r = applyStCommand(s, cmd, { now: host.now() });

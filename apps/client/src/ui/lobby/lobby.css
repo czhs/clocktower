@@ -143,6 +143,8 @@
   margin: 6px calc(4px - var(--ct-waiting-pad, 16px)) 6px 6px;
   display: flex; align-items: center; justify-content: center;
 }
+.ct-waiting button.ct-waiting-stripe, .ct-players button.ct-waiting-stripe { flex-direction: column; gap: 8px; }
+.ct-stripe-label { writing-mode: vertical-rl; font-size: 12px; line-height: 1; white-space: nowrap; }
 .ct-waiting-arrow { display: block; flex: none; width: 10px; height: 30px; image-rendering: pixelated; }
 /* theme.css's 14px framed-button side padding skips the stripes (button:not(.ct-link, .ct-waiting-stripe)) */
 /* both stripes share one frame: the 6px button 9-slice (border-width must match its slice) */
@@ -220,7 +222,6 @@ button.ct-ready-on { border-color: #3d6b3a; color: #bfe0b9; }
 .ct-name-row input { flex: 1; min-width: 0; }
 .ct-reroll { flex: none; min-width: 40px; padding: 0 10px; font-size: 1.1rem; line-height: 1; }
 .ct-start { font-size: 1.05rem; }
-.ct-blockers { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 0.85rem; }
 .ct-waiting-newbie {
   display: flex; gap: 8px; align-items: center; margin: 0; padding: 8px 12px; border: none; border-bottom: 1px solid var(--border);
   border-radius: 0; background: #2d2410; color: #f1e2b8; text-align: left; font-size: 0.9rem;
@@ -242,6 +243,7 @@ button.ct-ready-on { border-color: #3d6b3a; color: #bfe0b9; }
 .ct-member-empty { border-style: dashed; }
 .ct-member-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
 .ct-member-tools { display: flex; gap: 2px; font-size: 0.85rem; }
+.ct-member-tools-open { flex-basis: 100%; flex-wrap: wrap; gap: 4px 10px; }
 .ct-badge { font-size: 0.875rem; font-variant: small-caps; letter-spacing: 0.03em; line-height: 1.2; padding: 1px 5px; border-radius: 3px; border: 1px solid var(--border); color: var(--muted); }
 .ct-badge { display: inline-flex; align-items: center; gap: 3px; }
 .ct-badge .ct-icon { width: 16px; height: 16px; }
@@ -282,6 +284,7 @@ button.ct-ready-on { border-color: #3d6b3a; color: #bfe0b9; }
 .ct-world-badge { font-family: var(--font); font-variant: normal; letter-spacing: 0; vertical-align: middle; white-space: nowrap; }
 .ct-world-badge-v3 { color: #f0d58c; border-color: #a57b36; background: #3a2c1866; }
 /* waiting room: the badge leads the meta line (first, so the line's ellipsis never reaches it) */
+.ct-waiting .ct-waiting-meta { white-space: normal; }
 .ct-waiting-meta .ct-world-badge { font-size: 0.72rem; padding: 0 5px; }
 
 .ct-mode-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -467,3 +470,8 @@ button.ct-link.ct-waiting-script { padding: 0; font-size: inherit; color: inheri
 .ct-table-entry-join { display: flex; gap: 6px; }
 .ct-table-entry-join input { width: 6.5em; text-transform: uppercase; letter-spacing: 0.2em; font-family: var(--mono); }
 .ct-create-table { margin: -4px 0 10px; font-size: 0.9rem; }
+
+/* (mic / speaker toggles) small pixel icons beside each name: brass = on, iron + red bar = off */
+.ct-member-voice { display: inline-flex; align-items: center; gap: 3px; margin: 0 2px; vertical-align: middle; }
+.ct-member-voice .ctv-vicon.on { color: var(--accent); }
+.ct-member-voice .ctv-vicon.off { color: #7d7688; }

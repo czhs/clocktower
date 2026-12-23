@@ -14,7 +14,7 @@ import type { RoomConnection } from '../../net/room';
 import { createStore, useStore, type Store } from '../../net/store';
 import { activeVoiceClient } from '../../voice/active';
 import { isPttMouseButton, mouseCode, pttLabel } from '../../voice/ptt';
-import type { VoiceClient, VoiceClientState } from '../../voice/VoiceClient';
+import { voiceDebugOpen, type VoiceClient, type VoiceClientState } from '../../voice/VoiceClient';
 import { DeviceSettings } from '../voice/DeviceSettings';
 import { ReportDialog } from '../lobby/moderation';
 import { goTo, worldOfLobby } from '../lobby/finder';
@@ -343,9 +343,9 @@ function AudioSection({ ctx, voice }: { ctx: Ctx; voice: VoiceClient | null }) {
     writeVoicePrefs(safeStorage(), p);
     setStored(readVoicePrefs(safeStorage()));
   };
-  const setMode = (m: 'ptt' | 'open') => (voice ? voice.setInputMode(m) : patchStored({ inputMode: m }));
   const setKey = (code: string) => (voice ? voice.setPttKey(code) : patchStored({ pttKey: code }));
   const setCrowd = (on: boolean) => (voice ? voice.setCrowdMute(on) : patchStored({ crowdMute: on }));
+  const debugOpen = useStore(voiceDebugOpen);
   return (
     <>
       <Row label="Town ambience" help="Wind, birds, the fountain — kept quietly under voice chat.">
@@ -355,11 +355,11 @@ function AudioSection({ ctx, voice }: { ctx: Ctx; voice: VoiceClient | null }) {
         <Slider label="Sound effects volume" value={ctx.prefs.sfxVolume} onChange={(x) => ctx.set('sfxVolume', x)} />
       </Row>
       <h4 class="ct-set-sub-h">Voice</h4>
-      <Row label="Talk with" help={v.inputMode === 'ptt' ? 'Hold a key (or the on-screen button) while you talk.' : 'Your mic is live whenever you are not muted.'}>
-        <Seg label="Microphone mode" value={v.inputMode} options={[['ptt', 'Push-to-talk'], ['open', 'Open mic']] as const} onChange={setMode} />
+      <PttBinding code={v.pttKey} onBind={setKey} binding={ctx.binding} />
+      <Row label="Speaker key" help="Press it to turn your speaker on or off; your mic is not affected. The Speaker button in the Voice panel does the same.">
+        <kbd>B</kbd>
       </Row>
-      {v.inputMode === 'ptt' && <PttBinding code={v.pttKey} onBind={setKey} binding={ctx.binding} />}
-      <Row label="Join busy rooms muted" help="Open mic only: arriving where 8 or more people talk mutes you once, so you don't burst in.">
+      <Row label="Join busy rooms muted" help="Arriving where 8 or more people are turns your mic off once, so you don't burst in.">
         <Toggle label="Join busy rooms muted" checked={v.crowdMute} onChange={setCrowd} />
       </Row>
       {voice && s?.enabled ? (
@@ -369,20 +369,23 @@ function AudioSection({ ctx, voice }: { ctx: Ctx; voice: VoiceClient | null }) {
       ) : (
         <Row label="Microphone & speaker" help="Choose devices once voice is on — your browser only lists them after you allow the microphone.">
           {voice && s?.availability !== 'not_configured' ? (
-            <button type="button" onClick={() => void voice.enable()} disabled={s?.loading}>
-              {s?.loading ? 'Loading voice…' : 'Enable voice'}
+            <button type="button" onClick={() => voice.toggleSpeaker()} disabled={s?.loading}>
+              {s?.loading ? 'Loading voice…' : 'Turn voice on'}
             </button>
           ) : (
             <span class="muted ct-small">{voice ? 'Voice is not set up on this server.' : 'Join a lobby to use voice.'}</span>
           )}
         </Row>
       )}
+      <Row label="Connection details" help="For troubleshooting: shows the voice connection under the Voice panel.">
+        <Toggle label="Voice connection details" checked={debugOpen} onChange={(on) => voiceDebugOpen.set(on)} />
+      </Row>
       <p class="ct-set-note">Per-person volume and “silence for me” are next to each name in the Voice panel.</p>
     </>
   );
 }
 
-/** Rebind push-to-talk: the next key, or the middle / side mouse button (Esc or a left/right click cancels). */
+/** Rebind the mic key: the next key, or the middle / side mouse button (Esc or a left/right click cancels). */
 function PttBinding({ code, onBind, binding }: { code: string; onBind: (c: string) => void; binding: { current: boolean } }) {
   const [on, setOn] = useState(false);
   // layout effect: listen from the moment the button says "Press a key…" (no gap for a fast press)
@@ -414,7 +417,7 @@ function PttBinding({ code, onBind, binding }: { code: string; onBind: (c: strin
     };
   }, [on]);
   return (
-    <Row label="Push-to-talk key" help="A key, or the middle / side mouse button. Left and right click walk and point, so they can't be used.">
+    <Row label="Mic key" help="Press it to turn your mic on or off, like the Mic button in the Voice panel. A key, or the middle / side mouse button (left and right click walk and point, so they can't be used).">
       <button type="button" class={`ct-set-key${on ? ' binding' : ''}`} aria-live="polite" onClick={() => setOn(true)}>
         {on ? (
           'Press a key or mouse button… (Esc cancels)'
@@ -580,11 +583,13 @@ function ControlsSection({ voice, close }: { voice: VoiceClient | null; close: (
       </>,
       'Use a door',
     ],
-    [<kbd>{pttLabel(ptt)}</kbd>, 'Push-to-talk (hold) — change it in Audio & voice'],
+    [<kbd>{pttLabel(ptt)}</kbd>, 'Mic on / off — change the key in Audio & voice'],
+    [<kbd>B</kbd>, 'Speaker on / off'],
     [<kbd>Enter</kbd>, 'Chat'],
     [<kbd>T</kbd>, 'Whisper on / off (outdoors: only people next to you hear and read you)'],
     [<kbd>Tab</kbd>, 'Hide / show the waiting room'],
     [<kbd>P</kbd>, 'Hide / show the player list (waiting room)'],
+    [<kbd>G</kbd>, 'Storyteller: open / close the Grimoire'],
     [<kbd>?</kbd>, 'How to play'],
   ];
   return (

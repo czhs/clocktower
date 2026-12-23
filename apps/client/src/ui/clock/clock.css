@@ -90,7 +90,9 @@
 
 /* Narrower screens: the top row belongs to the character card and the toolbar, so the chip takes
    the second row on the left (the phase pill is on the right of that row). */
-@media (max-width: 900px) {
+/* the labelled toolbar reaches the middle of a small window: the chip sits one row lower */
+@media (max-width: 1360px) { .ctc { top: calc(56px + var(--safe-top, 0px)); } }
+@media (max-width: 1180px) {
   .ctc, .cty-root ~ .ctc { top: calc(52px + var(--safe-top, 0px)); left: calc(12px + var(--safe-left, 0px)); transform: none; align-items: flex-start; }
   .ctc-chip { font-size: 12.5px; }
 }

@@ -26,8 +26,6 @@ export const GAMEPLAY_VIEW_HEIGHT = 12;
 export const VOTE_VIEW_HEIGHT = 19;
 export const PITCH = Math.PI / 6;
 export const YAW = 0;
-/** Outside the square the camera leans this far from the square toward the viewer (v2 updateCamera). */
-export const LEAN = 0.85;
 /** Smoothing rate (1/s): k = 1 − e^(−rate·dt). */
 export const SMOOTH_RATE = 5;
 /** The narrowest ground width (m) the outdoor view keeps visible: the whole square (r 9 m). */
@@ -97,7 +95,7 @@ export function cameraMode(i: Pick<CameraGoalInput, 'me' | 'voting' | 'plaza'>):
   return i.voting && onSquare(i.me, i.plaza ?? PLAZA) ? 'vote' : 'follow';
 }
 
-/** Where the camera wants to be this frame (pure; v2 TownScene.updateCamera in metres). */
+/** Where the camera wants to be this frame (pure, metres). */
 export function cameraGoal(i: CameraGoalInput): CameraShot {
   const { layout } = i;
   const me = i.me;
@@ -110,9 +108,11 @@ export function cameraGoal(i: CameraGoalInput): CameraShot {
   const vh = fitViewHeight(i.aspect);
   let X = restX;
   let Z = restZ;
-  if (me && !inSq) {
-    X += (me.x / PX_PER_M - X) * LEAN;
-    Z += ((me.y - 10) / PX_PER_M - Z) * LEAN;
+  // centred on the viewer everywhere outdoors, the square included: a rest on the square's middle made the view
+  // jump at its edge
+  if (me) {
+    X = me.x / PX_PER_M;
+    Z = (me.y - 10) / PX_PER_M;
   }
   // clamp to the town: half the visible width, and the ground depth (viewHeight / sin(pitch) / 2 = viewHeight)
   const tb = layout.townBounds;

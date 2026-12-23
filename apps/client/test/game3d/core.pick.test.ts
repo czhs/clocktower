@@ -92,15 +92,23 @@ describe('camera goal (pure)', () => {
     expect(fitViewHeight(4 / 3)).toBe(15); // 18 m / 1.333 = 13.5 -> 15
     expect(fitViewHeight(390 / 844)).toBe(45); // phone portrait: capped
   });
-  it('rests on the square inside it, leans 0.85 toward the viewer outside, clamps to the town', () => {
-    const rest = cameraGoal({ layout: townLayoutV3, me: { x: 360, y: 320, location: 'outdoors' }, aspect: 16 / 9, voting: false });
+  it('follows the viewer on and off the square, rests on the square before placement, clamps to the town', () => {
+    const rest = cameraGoal({ layout: townLayoutV3, me: null, aspect: 16 / 9, voting: false });
     expect(rest).toMatchObject({ X: 22.5, Z: 19.5, viewHeight: 12 });
     const away = cameraGoal({ layout: townLayoutV3, me: { x: 520, y: 330, location: 'outdoors' }, aspect: 16 / 9, voting: false });
-    expect(away.X).toBeCloseTo(22.5 + (520 / 16 - 22.5) * 0.85, 9);
-    expect(away.Z).toBeCloseTo(19.5 + ((330 - 10) / 16 - 19.5) * 0.85, 9);
+    expect(away.X).toBeCloseTo(520 / 16, 9);
+    expect(away.Z).toBeCloseTo((330 - 10) / 16, 9);
     const corner = cameraGoal({ layout: townLayoutV3, me: { x: 4, y: 4, location: 'outdoors' }, aspect: 16 / 9, voting: false });
     expect(corner.X).toBeCloseTo((12 * 16) / 9 / 2, 9); // half the visible width from the west edge
     expect(corner.Z).toBeCloseTo(12, 9); // half the ground depth (viewHeight / sin 30° / 2)
+  });
+  it('never jumps: walking off the square moves the goal exactly as far as the viewer', () => {
+    let prev: { X: number; Z: number } | null = null;
+    for (let x = 330; x <= 540; x += 2) {
+      const g = cameraGoal({ layout: townLayoutV3, me: { x, y: 330, location: 'outdoors' }, aspect: 16 / 9, voting: false });
+      if (prev) expect(Math.hypot(g.X - prev.X, g.Z - prev.Z)).toBeCloseTo(2 / 16, 9);
+      prev = g;
+    }
   });
   it('vote framing on the square during a nomination; not when away from it', () => {
     expect(cameraGoal({ layout: townLayoutV3, me: { x: 360, y: 320, location: 'outdoors' }, aspect: 16 / 9, voting: true })).toMatchObject({ X: 22.5, Z: 19.5, viewHeight: 19 });

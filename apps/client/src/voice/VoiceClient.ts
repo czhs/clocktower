@@ -47,6 +47,21 @@ export const voicePresence = createStore<{ speaking: string[]; selfPid: string |
 });
 export type LinkState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'error';
 
+/** The speaker toggle key (the mic key is `pttKey`, default V, rebindable in Settings). */
+export const SPEAKER_KEY = 'KeyB';
+
+/** (mic / speaker toggles) The mic is live: voice on, microphone allowed, not muted. Independent of the speaker. */
+export function micOn(s: Pick<VoiceClientState, 'enabled' | 'mic' | 'muted'>): boolean {
+  return s.enabled && s.mic === 'ready' && !s.muted;
+}
+/** (mic / speaker toggles) You hear others: voice on and not deafened. */
+export function speakerOn(s: Pick<VoiceClientState, 'enabled' | 'deafened'>): boolean {
+  return s.enabled && !s.deafened;
+}
+
+/** Settings → Audio & voice can open the voice panel's connection details (debug overlay). */
+export const voiceDebugOpen = createStore(false);
+
 export interface VoiceParticipantView {
   pid: string;
   speaking: boolean;
@@ -152,13 +167,13 @@ const PREFS_KEY = 'ct.voice.prefs';
 const SESSION_ON_KEY = 'ct.voice.on';
 
 function loadPrefs(): Prefs {
-  const d: Prefs = { inputMode: 'ptt', pttKey: 'KeyV', deviceId: null, outputId: null, volumes: {}, crowdMute: true };
+  const d: Prefs = { inputMode: 'open', pttKey: 'KeyV', deviceId: null, outputId: null, volumes: {}, crowdMute: true };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return d;
     const p = JSON.parse(raw) as Partial<Prefs>;
     return {
-      inputMode: p.inputMode === 'open' ? 'open' : 'ptt',
+      inputMode: 'open', // (mic / speaker toggles) the mic is a toggle now: push-to-talk is gone from the UI
       pttKey: normalizePttCode(p.pttKey), // a KeyboardEvent.code or 'Mouse1' / 'Mouse3' / 'Mouse4' (./ptt)
       deviceId: typeof p.deviceId === 'string' && p.deviceId && p.deviceId !== 'default' ? p.deviceId : null,
       outputId: typeof p.outputId === 'string' && p.outputId && p.outputId !== 'default' ? p.outputId : null,
@@ -175,6 +190,18 @@ export function savePrefs(p: Prefs) {
     localStorage.setItem(PREFS_KEY, JSON.stringify(p));
   } catch {
     /* storage unavailable: prefs are a convenience only */
+  }
+}
+
+/** (mic / speaker toggles) The two switches as they were in this tab, so a reload restores both. */
+const SESSION_SWITCHES_KEY = 'ct.voice.switches';
+function sessionSwitches(set?: { muted: boolean; deafened: boolean }): { muted: boolean; deafened: boolean } | null {
+  try {
+    if (set) sessionStorage.setItem(SESSION_SWITCHES_KEY, `${set.muted ? 1 : 0}${set.deafened ? 1 : 0}`);
+    const v = sessionStorage.getItem(SESSION_SWITCHES_KEY);
+    return v && /^[01]{2}$/.test(v) ? { muted: v[0] === '1', deafened: v[1] === '1' } : null;
+  } catch {
+    return null;
   }
 }
 
@@ -230,7 +257,7 @@ export class VoiceClient implements VoiceHost {
       inputMode: this.prefs.inputMode,
       pttKey: this.prefs.pttKey,
       pttHeld: false,
-      muted: false,
+      muted: true, // (mic / speaker toggles) the mic starts off: V or the Mic button turns it on
       deafened: false,
       transmitting: false,
       localSpeaking: false,
@@ -253,6 +280,18 @@ export class VoiceClient implements VoiceHost {
       notice: null,
     });
     this.offs.push(this.state.subscribe((st) => this.checkCrowdMute(st)));
+    // (mic / speaker toggles) tell the lobby our switches (on change, and again after every reconnect)
+    this.offs.push(
+      this.state.subscribe((st) => {
+        this.queueSwitches();
+        if (st.enabled) sessionSwitches({ muted: st.muted, deafened: st.deafened });
+      }),
+    );
+    this.offs.push(
+      conn.status.subscribe((st) => {
+        if (st === 'open') this.queueSwitches(true);
+      }),
+    );
     this.offs.push(
       conn.events.on('voice:grant', (g) => this.onGrant(g)),
       conn.events.on('voice:revoke', (r) => this.onRevoke(r)),
@@ -260,7 +299,12 @@ export class VoiceClient implements VoiceHost {
     );
     // Voice was on before a reload of this tab: turn it back on (the mic permission is already
     // granted; audio playback starts now or on the next click/key press).
-    if (sessionFlag()) queueMicrotask(() => void this.enable());
+    // (mic / speaker toggles) with the mic and speaker exactly as they were (not reset to speaker on, mic off).
+    if (sessionFlag()) {
+      const sw = sessionSwitches();
+      if (sw) this.patch(sw);
+      queueMicrotask(() => void this.enable());
+    }
   }
 
   private patch(p: Partial<VoiceClientState>) {
@@ -279,6 +323,61 @@ export class VoiceClient implements VoiceHost {
 
   dismissNotice() {
     this.patch({ notice: null });
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Mic / speaker switches shown to the lobby (`voice:state`)
+
+  private sentSwitches = '';
+  private switchTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Send the current mic / speaker switches, debounced so a burst of presses is one message. */
+  private queueSwitches(force = false) {
+    if (force) this.sentSwitches = '';
+    if (this.switchTimer || this.disposed) return;
+    this.switchTimer = setTimeout(() => {
+      this.switchTimer = null;
+      if (this.disposed || this.conn.status.get() !== 'open') return;
+      const s = this.state.get();
+      const mic = micOn(s);
+      const speaker = speakerOn(s);
+      const key = `${mic}|${speaker}`;
+      if (key === this.sentSwitches) return;
+      this.sentSwitches = key;
+      this.conn.send('voice:state', { mic, speaker });
+    }, 250);
+  }
+
+  /**
+   * The Mic button and the mic key (V): voice off → turn voice on with only the mic live (speaker off);
+   * microphone refused → ask again; otherwise mute / unmute. Never touches the speaker.
+   */
+  toggleMic() {
+    const s = this.state.get();
+    if (s.availability === 'not_configured') return;
+    if (!s.enabled) {
+      this.patch({ muted: false, deafened: true });
+      void this.enable();
+      return;
+    }
+    if (s.mic !== 'ready') {
+      if (s.mic !== 'requesting') void this.retryMic();
+      this.patch({ muted: false });
+      return;
+    }
+    this.setMuted(!s.muted);
+  }
+
+  /** The Speaker button and B: voice off → turn voice on to listen (mic stays off); otherwise speaker on / off. Never touches the mic. */
+  toggleSpeaker() {
+    const s = this.state.get();
+    if (s.availability === 'not_configured') return;
+    if (!s.enabled) {
+      this.patch({ muted: true, deafened: false });
+      void this.enable();
+      return;
+    }
+    this.setDeafened(!s.deafened);
   }
 
   // ---------------------------------------------------------------------------------------
@@ -310,7 +409,7 @@ export class VoiceClient implements VoiceHost {
       sessionFlag(false);
       if (this.disposed) return;
       this.patch({ loading: false, lastError: `Voice could not be loaded: ${(e as Error)?.message ?? e}` });
-      this.notify('Voice could not be loaded — check your internet connection and press Enable voice again (or reload the page).', 'warn', 10_000);
+      this.notify('Voice could not be loaded — check your internet connection and press Mic or Speaker again (or reload the page).', 'warn', 10_000);
       return;
     }
     if (this.disposed) {
@@ -389,7 +488,7 @@ export class VoiceClient implements VoiceHost {
     queueMicrotask(() => {
       if (this.disposed || this.state.get().muted) return;
       this.setMuted(true);
-      this.notify(`${count} people here — you joined muted so the room stays clear. Press Unmute to talk.`, 'info', 8000);
+      this.notify(`${count} people here — you joined with your mic off so the room stays clear. Press ${keyLabel(this.state.get().pttKey)} or Mic to talk.`, 'info', 8000);
     });
   }
 
@@ -532,6 +631,7 @@ export class VoiceClient implements VoiceHost {
     for (const off of this.offs) off();
     this.offs = [];
     if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    if (this.switchTimer) clearTimeout(this.switchTimer);
     const engine = this.engine;
     this.engine = null;
     await engine?.dispose();

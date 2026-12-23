@@ -67,7 +67,7 @@ test('M3: Storyteller-guided round with 1 ST + 5 players', async ({ browser }) =
       await dialog.getByLabel(/storyteller seat/i).check();
       await dialog.getByRole('button', { name: 'Create', exact: true }).click();
       await st.page.waitForURL(/\/lobby\/[A-Za-z0-9_-]{4,32}$/);
-      return st.page.getByLabel('Share link').inputValue();
+      return st.page.url();
     });
 
     await step('5 players open the share URL and press Ready', 'ui', async () => {
@@ -140,7 +140,7 @@ test('M3: Storyteller-guided round with 1 ST + 5 players', async ({ browser }) =
     const stPid = pidOf(st);
     let visitAt = 0;
     await step('ST fast-travels (Visit) into one player\'s home', 'ui', async () => {
-      await st.page.locator('.cts-tabs').getByRole('button', { name: 'Grimoire' }).click();
+      await st.page.locator('.cts-tabs').getByRole('button', { name: 'Players' }).click();
       visitAt = Date.now();
       await st.page.locator('.cts-grim', { has: st.page.locator('.cts-name', { hasText: visited.name }) }).getByRole('button', { name: 'Visit' }).click();
       await st.tap.until(() => gv(st)?.visitingSeat === vSeat, 10_000, 'ST visitingSeat');

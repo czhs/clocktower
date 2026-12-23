@@ -391,7 +391,7 @@ async function main() {
     st.startWandering(10, 1.5);
     for (const p of players) p.startWandering(10);
     // the browser player leaves home
-    const leave = page.locator('.ct-inside').getByRole('button');
+    const leave = page.locator('.ct-inside-leave');
     await leave.click({ timeout: 30_000 }).catch(() => log('warn: no Leave button'));
     await page.locator('.ct-inside').waitFor({ state: 'detached', timeout: 15_000 }).catch(() => log('warn: still inside'));
     await until(() => bots.filter((b) => b.location === 'outdoors').length >= 12, 45_000, 'bots outdoors').catch(() => log('warn: bots not outdoors'));

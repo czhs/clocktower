@@ -176,8 +176,14 @@ never see any of it: they only see their own character, at nightfall (tests:
 `apps/server/test/deal.presets.test.ts`, `apps/server/test/deal.room.test.ts`).
 
 ### Preparing in the waiting room (human games)
-The seated Storyteller can open **Storyteller tools** in the waiting room
-(`apps/client/src/ui/storyteller/prepare.tsx`, a lazy chunk):
+The seated Storyteller sets the story in the **Grimoire** in the waiting room ("Open Grimoire",
+`apps/client/src/ui/storyteller/lobbyGrimoire.tsx`, a lazy chunk; timers and practice: `prepare.tsx`):
+- **The story** (`prepare.story {storyId, playerCount, characters?}`: a preset, a random setup or the
+  Storyteller's own pick, as in table mode). The game starts only with exactly as many players as the
+  story has characters (`REQUIRE_STORY`, on by default except in tests), and they are dealt at random at
+  the start. Players only ever see the number (`LobbyRoomView.storyPlayers`).
+- In the game the same button (or **G**) opens the Grimoire (`grimoire.tsx`): the ring of seats, tokens,
+  the next step in the middle, tonight's visits, and Visit buttons that teleport into the house.
 - **Real pre-game settings** (`StCommand 'prepare' {prepare: StPreparePatch}`, accepted only while
   waiting or after the game has ended, Storyteller only): how to deal at the start (`deal: manual |
   random | storyline` + `storyline`), `bedtimeSeconds`, and the StSettings `voteSeconds`, `doorTags`,

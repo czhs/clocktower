@@ -241,7 +241,7 @@ export const DEFAULT_ST_SETTINGS: StSettings = { doorTags: true, voteSeconds: 3,
 
 export const FORCE_PHASES = ['setup', 'first_night', 'day', 'gather', 'bedtime', 'night', 'dawn'] as const;
 
-export const PREPARE_DEALS = ['manual', 'random', 'storyline'] as const;
+export const PREPARE_DEALS = ['manual', 'random', 'storyline', 'story'] as const;
 
 // ----------------------------------------------------------------------------- social.ts
 

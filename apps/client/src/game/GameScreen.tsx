@@ -14,6 +14,7 @@ import { attachSound, unlockAudio } from './audio';
 import { TrailingGate, type GateResult } from './hudRate';
 // (v2.4 perf P2) lazy: one chunk with the in-town panels, prefetched by LobbyRoute next to Phaser
 import { ClockChip, Notebook, SocialPalette, Story } from '../ui/common/lazyTown';
+import { HomeTips } from '../ui/hud/HomeTips';
 import { AbortGame } from '../ui/clock/AbortGame';
 import { LobbySafety } from '../ui/lobby/moderation'; // (v2.3 OPS-6) in-game report / mute / remove
 // (v3 WP0) renderer choice: static, three-free (the 3D town itself is the lazy chunk town3d)
@@ -172,7 +173,7 @@ export function GameScreen(props: { conn: RoomConnection; account: AccountView; 
           <span>{prompt.text}</span>
         </div>
       )}
-      {inside && <InsidePanel inside={inside} prompt={prompt} onLeave={() => leaveRef.current?.()} />}
+      {inside && <InsidePanel conn={props.conn} touch={touch} inside={inside} prompt={prompt} onLeave={() => leaveRef.current?.()} />}
       {touch && status === 'ready' && <TouchControls />}
       {status === 'ready' && <SocialPalette conn={props.conn} touch={touch} />}
       {status === 'ready' && <Notebook conn={props.conn} touch={touch} />}
@@ -306,6 +307,7 @@ function Toolbar({ conn }: { conn: RoomConnection }) {
   const finished = game?.phase === 'finished' || lobby?.lobby.phase === 'finished';
   const canRematch = !!game && finished && !!lobby?.youAdmin;
   const waiting = !game && lobby?.lobby.phase === 'waiting';
+  const [menu, setMenu] = useState(false); // phones only (help.css): the buttons fold into one Menu
   const leave = () => {
     if (finished || confirm('Leave the town? Your seat is kept — use “Rejoin my seat” in the lobby finder to come back.')) goTo('/');
   };
@@ -316,6 +318,20 @@ function Toolbar({ conn }: { conn: RoomConnection }) {
           Play again
         </button>
       )}
+      <button class="ct-tb-menu" aria-expanded={menu} aria-controls="ct-tb-more" onClick={() => setMenu((m) => !m)}>
+        <span class="ct-tb-glyph" aria-hidden="true">
+          ☰
+        </span>{' '}
+        {menu ? 'Close' : 'Menu'}
+      </button>
+      <div
+        id="ct-tb-more"
+        class={`ct-tb-more${menu ? ' open' : ''}`}
+        onClick={(e) => {
+          const b = (e.target as HTMLElement).closest('button');
+          if (b && !b.closest('.ct-safety-panel') && !b.classList.contains('ct-safety-toggle')) setMenu(false);
+        }}
+      >
       <AbortGame conn={conn} />
       <LobbySafety conn={conn} />
       {waiting && (
@@ -341,8 +357,11 @@ function Toolbar({ conn }: { conn: RoomConnection }) {
         <span class="ct-tb-label">Rules</span>
       </button>
       <SettingsButton conn={conn} onLeave={game ? leave : undefined} leaveLabel={finished ? 'Back to lobbies' : 'Leave game'} />
-      <button class="ct-tb-icon" onClick={openHelp} aria-label="How to play" title="How to play · keyboard shortcuts (?)">
-        ?
+      <button onClick={openHelp} aria-label="How to play" title="How to play · keyboard shortcuts (?)">
+        <span class="ct-tb-glyph" aria-hidden="true">
+          ?
+        </span>{' '}
+        <span class="ct-tb-label">How to play</span>
       </button>
       {/* While waiting, the lobby sheet has its own Leave button. */}
       {game && (
@@ -353,6 +372,7 @@ function Toolbar({ conn }: { conn: RoomConnection }) {
           <span class="ct-tb-label">{finished ? 'Lobbies' : 'Leave'}</span>
         </button>
       )}
+      </div>
     </div>
   );
 }
@@ -659,7 +679,7 @@ function TouchControls() {
 // ------------------------------------------------------------------------------------ inside a cottage
 
 /** Inside a cottage: where you are, who is in here with you (they hear you, nobody else does) and Leave. */
-function InsidePanel({ inside, prompt, onLeave }: { inside: Inside; prompt: Prompt | null; onLeave: () => void }) {
+function InsidePanel({ conn, touch, inside, prompt, onLeave }: { conn: RoomConnection; touch: boolean; inside: Inside; prompt: Prompt | null; onLeave: () => void }) {
   const others = inside.others;
   return (
     <div class="ct-inside" role="status" aria-live="polite">
@@ -674,6 +694,7 @@ function InsidePanel({ inside, prompt, onLeave }: { inside: Inside; prompt: Prom
         )}
       </div>
       {prompt?.locked && prompt.text && <div class="ct-inside-note">{prompt.text}</div>}
+      <HomeTips conn={conn} touch={touch} buildingId={inside.buildingId} />
       <button class="primary ct-inside-leave" disabled={!inside.canLeave} title={inside.canLeave ? 'Walk back out (or walk down through the doorway)' : inside.lockedReason} onClick={onLeave}>
         {inside.canLeave ? 'Leave' : inside.lockedReason ?? 'Locked'}
       </button>

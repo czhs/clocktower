@@ -10,9 +10,11 @@
 .ct-help-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px 20px; }
 .ct-help-head h2 { margin: 0; color: var(--accent); font-weight: normal; font-size: 1.75rem; }
 .ct-help-close { background: none; border-color: transparent; color: var(--muted); font-size: 1.1rem; padding: 2px 8px; }
-.ct-help-tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 12px; overflow-x: auto; }
+.ct-help-tabs { display: flex; align-items: flex-end; border-bottom: 1px solid var(--border); padding: 0 12px; overflow-x: auto; overflow-y: hidden; flex-shrink: 0; scrollbar-width: none; }
+.ct-help-tabs::-webkit-scrollbar { display: none; }
 .ct-help-tabs button { flex: 1 0 auto; background: none; border: none; border-radius: 0; color: var(--muted); padding: 10px 10px; min-height: 40px; }
 .ct-help-tabs button.on { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+@media (max-width: 480px) { .ct-help-tabs { padding: 0 6px; } .ct-help-tabs button { padding: 8px 4px; } }
 .ct-help-body { overflow-y: auto; padding: 4px 20px 8px; line-height: 1.5; background: var(--parchment); color: var(--ink); }
 .ct-help-body ul { margin: 10px 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
 .ct-help-body b { color: #4b2a1c; font-weight: 700; }
@@ -29,9 +31,9 @@
 }
 .ct-toolbar button { background: #2a2736f0; box-shadow: 0 3px 12px #0008; padding: 5px 10px; font-size: 13px; min-height: 30px; }
 .ct-tb-glyph { color: var(--accent); }
-.ct-toolbar .ct-tb-icon { width: 32px; padding: 0; font-size: 15px; color: var(--accent); }
-/* the framed-button rule (theme.css) pads every button 14px a side, which pushed the ⚙ / ? glyph off-centre */
-.ct-toolbar button.ct-tb-icon:not(.ct-link) { padding: 0; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.ct-toolbar button { white-space: nowrap; }
+.ct-tb-more { display: contents; }
+.ct-toolbar .ct-tb-menu { display: none; }
 .ct-toolbar button.primary { background: #665032f0; }
 
 /* Home compass: bottom-centre, between the chat dock and the voice panel. */
@@ -66,15 +68,23 @@
   .ct-help-head { padding-left: 14px; }
   /* Phones: compass sits above the joystick/door button row. */
   .ct-compass { bottom: calc(216px + var(--safe-bottom)); font-size: 12px; }
-  .ct-toolbar .ct-tb-label { display: none; }
+}
+/* Narrow windows and phones: one labelled Menu button (so it never covers the panels on the left); its list keeps every button's word. */
+@media (max-width: 960px) {
+  .ct-toolbar .ct-tb-menu { display: block; }
+  .ct-tb-more:not(.open) { display: none; }
+  .ct-tb-more.open {
+    display: flex; flex-direction: column; align-items: stretch; gap: 6px; position: absolute; right: 0; top: calc(100% + 6px); padding: 8px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 10px 30px #000b;
+  }
+  .ct-tb-more.open button { min-height: 42px; font-size: 15px; text-align: left; }
 }
 
 /* ⚙ Settings is a dialog now: ui/common/Settings.css (lazy chunk). */
 @media (max-width: 640px) {
   /* While waiting on a phone the lobby sheet owns the top: park the toolbar above the chat button. */
-  .ct-toolbar-waiting { top: auto; bottom: calc(216px + var(--safe-bottom)); right: calc(12px + var(--safe-right)); }
-  /* Phones: Leave lives in the settings dialog footer so the toolbar stays narrow beside the HUD. */
-  .ct-toolbar .ct-tb-leave { display: none; }
+  .ct-toolbar-waiting { top: auto; bottom: calc(272px + var(--safe-bottom)); right: calc(12px + var(--safe-right)); }
+  .ct-toolbar-waiting .ct-tb-more.open { top: auto; bottom: calc(100% + 6px); }
 }
 
 /* (qol) keyboard shortcut table (Keys tab) */

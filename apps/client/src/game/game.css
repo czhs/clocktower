@@ -162,7 +162,7 @@
 @media (max-width: 640px) {
   .ct-touch .ct-inside {
     /* between the joystick and the right-hand column (social button, voice pill) */
-    left: calc(154px + var(--safe-left, 0px)); right: calc(62px + var(--safe-right, 0px)); transform: none;
+    left: calc(154px + var(--safe-left, 0px)); right: calc(80px + var(--safe-right, 0px)); transform: none;
     bottom: calc(52px + var(--safe-bottom, 0px));
     max-width: none; padding: 8px 10px 10px;
   }

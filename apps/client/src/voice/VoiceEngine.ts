@@ -426,7 +426,8 @@ export class VoiceEngine {
       const ptt = !s.muted && s.inputMode === 'ptt';
       if (now - this.lastMutedHint > (ptt ? 60_000 : 15_000)) {
         this.lastMutedHint = now;
-        this.notify(s.muted ? "You're muted — nobody can hear you. Press Unmute to talk." : s.deafened ? "You're deafened (and muted). Press Undeafen to talk." : `You're not transmitting — hold ${keyLabel(s.pttKey)} to talk, or switch to Open mic.`, 'warn', 5000);
+        // (mic / speaker toggles) the mic key and the Mic button turn it on
+        this.notify(s.muted ? `Your mic is off — nobody can hear you. Press ${keyLabel(s.pttKey)} or Mic to talk.` : `You're not transmitting — hold ${keyLabel(s.pttKey)} to talk.`, 'warn', 5000);
       }
     }
   }
@@ -434,7 +435,7 @@ export class VoiceEngine {
   private wantTransmit(): boolean {
     const s = this.state.get();
     const canTalk = Boolean(this.zoneGrant?.canPublish || this.announceGrant?.canPublish);
-    return s.enabled && !!this.mic && canTalk && !s.muted && !s.deafened && (s.inputMode === 'open' || s.pttHeld);
+    return s.enabled && !!this.mic && canTalk && !s.muted && (s.inputMode === 'open' || s.pttHeld);
   }
 
   private async applyTransmit() {
@@ -1013,7 +1014,7 @@ export class VoiceEngine {
     const speaking = s.deafened ? [] : list.filter((x) => x.speaking && (x.announce || (!x.micMuted && subscribed.has(x.pid))) && x.volume > 0 && (!proximity || x.announce || (rawGain.get(x.pid) ?? 1) > 0.05)).map((x) => x.pid);
     const selfPid = this.zoneRoom?.localParticipant.identity || null;
     if (s.transmitting && held.has('@self') && selfPid) speaking.push(selfPid);
-    const presence = { speaking, selfPid, selfMuted: s.enabled && (s.muted || s.deafened), selfTransmitting: s.transmitting, heardBy: s.heardBy };
+    const presence = { speaking, selfPid, selfMuted: s.enabled && s.muted, selfTransmitting: s.transmitting, heardBy: s.heardBy };
     const key = JSON.stringify(presence);
     if (key !== this.lastPresenceKey) {
       this.lastPresenceKey = key;
