@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@colyseus/msgpackr": "1.11.3",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@types/node": "^24.0.0",
     "colyseus.js": "~0.16.22",
     "tsx": "^4.23.16",
