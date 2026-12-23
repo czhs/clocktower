@@ -21,7 +21,7 @@
   "devDependencies": {
     "@colyseus/msgpackr": "1.11.3",
     "@playwright/test": "1.66.0",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.12",
     "colyseus.js": "~0.16.22",
     "tsx": "^4.23.16",
     "typescript": "5.9.3",
