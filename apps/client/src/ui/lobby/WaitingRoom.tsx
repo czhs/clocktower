@@ -18,6 +18,7 @@ import type { RoomConnection } from '../../net/room';
 import { helpSeen, openHelp } from '../common/HowToPlay';
 import { openRulebook } from '../rulebook';
 import { CastPortrait } from '../common/castPortrait';
+import { VoiceIcon } from '../voice/VoiceIcons';
 import { CharacterPicker, characterOf, takenBy } from './CharacterPicker';
 import { copyText, SCRIPT_LABEL, shareUrl, worldOfLobby } from './finder';
 import { MODE_COPY, modeOf, timingsOf, timingsSummary } from '../clock/logic';
@@ -492,6 +493,19 @@ function ReadyButton({ conn, ready, lastOne }: { conn: RoomConnection; ready: bo
   );
 }
 
+/** (mic / speaker toggles) Their mic and speaker as they switched them (both off = voice off). */
+function MemberVoice({ voice, name }: { voice: MemberView['voice']; name: string }) {
+  const mic = !!voice?.mic;
+  const speaker = !!voice?.speaker;
+  const text = `${name}: mic ${mic ? 'on' : 'off'}, speaker ${speaker ? 'on' : 'off'}`;
+  return (
+    <span class="ct-member-voice" title={text} aria-label={text} role="img">
+      <VoiceIcon kind="mic" on={mic} scale={1} />
+      <VoiceIcon kind="speaker" on={speaker} scale={1} />
+    </span>
+  );
+}
+
 /** Someone's row: a lone Report stays a link; the host's and Storyteller's actions fold behind one Manage button. */
 function MemberTools({ many, name, children }: { many: boolean; name: string; children: preact.ComponentChildren }) {
   const [open, setOpen] = useState(false);
@@ -517,6 +531,7 @@ function MemberRow({ m, view, me, conn }: { m: MemberView; view: LobbyRoomView; 
       <span class="ct-member-name">
         {face && <CastPortrait id={face} size={28} crop="bust" class="ct-member-face" />}
         {m.displayName}
+        <MemberVoice voice={m.voice} name={m.displayName} />
         {you && <span class="ct-badge">you</span>}
         {m.role === 'storyteller' && (
           <span class="ct-badge ct-badge-st">

@@ -10,9 +10,11 @@
 .ct-help-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px 20px; }
 .ct-help-head h2 { margin: 0; color: var(--accent); font-weight: normal; font-size: 1.75rem; }
 .ct-help-close { background: none; border-color: transparent; color: var(--muted); font-size: 1.1rem; padding: 2px 8px; }
-.ct-help-tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 12px; overflow-x: auto; }
+.ct-help-tabs { display: flex; align-items: flex-end; border-bottom: 1px solid var(--border); padding: 0 12px; overflow-x: auto; overflow-y: hidden; flex-shrink: 0; scrollbar-width: none; }
+.ct-help-tabs::-webkit-scrollbar { display: none; }
 .ct-help-tabs button { flex: 1 0 auto; background: none; border: none; border-radius: 0; color: var(--muted); padding: 10px 10px; min-height: 40px; }
 .ct-help-tabs button.on { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+@media (max-width: 480px) { .ct-help-tabs { padding: 0 6px; } .ct-help-tabs button { padding: 8px 4px; } }
 .ct-help-body { overflow-y: auto; padding: 4px 20px 8px; line-height: 1.5; background: var(--parchment); color: var(--ink); }
 .ct-help-body ul { margin: 10px 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
 .ct-help-body b { color: #4b2a1c; font-weight: 700; }

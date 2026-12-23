@@ -1,16 +1,19 @@
-// OWNED BY voice. Compact voice panel: enable button, push-to-talk / open mic, mute, deafen,
-// input device, per-participant volume + speaking indicators, ST announcement, debug overlay.
+// OWNED BY voice. Compact voice panel (mic / speaker toggles, 2026-12-22): two switches, Mic (V) and Speaker
+// (B), with call-app style on / off icons; who hears you; per-participant volume + speaking indicators; the
+// Storyteller's announcement; the debug overlay (opened from Settings). Devices, the mic key and busy-room mute
+// live in Settings → Audio & voice.
 // Statically imported by main.tsx: keep it (and ../../voice/VoiceClient) free of livekit-client —
-// the LiveKit part (voice/VoiceEngine) is import()ed on "Enable voice".
+// the LiveKit part (voice/VoiceEngine) is import()ed on the first Mic or Speaker press.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { AccountView } from '@ct/protocol';
 import type { RoomConnection } from '../../net/room';
 import { useStore } from '../../net/store';
-import { browserKind, keyLabel, VoiceClient, type BrowserKind, type VoiceClientState, type VoiceParticipantView } from '../../voice/VoiceClient';
+import { browserKind, keyLabel, micOn, SPEAKER_KEY, speakerOn, voiceDebugOpen, VoiceClient, type BrowserKind, type VoiceClientState, type VoiceParticipantView } from '../../voice/VoiceClient';
 import { crowdLayout, noteActivity, roomCountLabel, type Activity } from '../../voice/speaking';
 import { isPttMouseButton, mouseCode } from '../../voice/ptt';
+import { shortcutAllowed } from '../hud/logic';
+import { VoiceIcon } from './VoiceIcons';
 import { announceBar, shouldClearAnnounce } from '../../voice/announce';
-import { DeviceSettings } from './DeviceSettings';
 import { registerVoiceClient } from '../../voice/active';
 import { talkStore } from '../../talk';
 import { openSettings } from '../common/Settings';
@@ -44,27 +47,6 @@ const RECOVERY: Record<BrowserKind, string> = {
   other: "Allow the microphone for this site in your browser's site settings, then press Retry.",
 };
 
-function MicIcon({ off }: { off: boolean }) {
-  return (
-    <svg class="ctv-micicon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-      <rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4" />
-      <path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-      {off && <path d="M2.5 2.5l11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />}
-    </svg>
-  );
-}
-
-/** Own mic state, unmistakable: ON AIR / MUTED / HOLD V / LISTENING. */
-function micBadge(s: VoiceClientState): { cls: string; text: string; off: boolean } {
-  if (!s.enabled) return { cls: 'off', text: 'Voice off', off: true };
-  if (s.mic !== 'ready') return { cls: 'listen', text: 'Listening only', off: true };
-  if (s.deafened) return { cls: 'muted', text: 'Deafened', off: true };
-  if (s.muted) return { cls: 'muted', text: 'Muted', off: true };
-  if (s.transmitting) return { cls: 'live', text: 'On air', off: false };
-  if (s.inputMode === 'ptt') return { cls: 'idle', text: `Hold ${keyLabel(s.pttKey)}`, off: true };
-  return { cls: 'idle', text: 'Mic idle', off: true };
-}
-
 function linkDot(s: VoiceClientState): string {
   if (!s.enabled) return 'off';
   if (s.availability === 'not_configured' || s.availability === 'quota_exhausted' || s.availability === 'disabled' || s.availability === 'busy') return 'bad';
@@ -86,8 +68,7 @@ export function VoicePanel({ conn }: { conn: RoomConnection; account: AccountVie
   const night = game?.phase === 'first_night' || game?.phase === 'night' || game?.phase === 'dawn';
   // Collapsed by default on narrow / touch screens so the panel never covers vote cards or the endgame.
   const [open, setOpen] = useState(() => !compactScreen());
-  const [debug, setDebug] = useState(false);
-  const [binding, setBinding] = useState(false);
+  const debug = useStore(voiceDebugOpen);
   const [announcing, setAnnouncing] = useState(false);
   const [showAll, setShowAll] = useState(false);
   /** Recent voice activity per pid (panel ordering); updated when the participant list changes. */
@@ -101,32 +82,29 @@ export function VoicePanel({ conn }: { conn: RoomConnection; account: AccountVie
   const stPid = lobby?.members.find((m) => m.role === 'storyteller')?.pid ?? null;
   const browser = useMemo(() => browserKind(), []);
 
-  // Rebind push-to-talk: capture the next key press or middle / side mouse button (Esc cancels;
-  // a left or right click cancels too — those walk and point in town and can't be bound).
+  // (mic / speaker toggles) the mic key (default V, rebindable in Settings; a middle / side mouse button too)
+  // switches the mic, B the speaker. Not while typing, under a dialog, or with a modifier.
   useEffect(() => {
-    if (!binding) return;
+    const modal = () => !!document.querySelector('[aria-modal="true"]');
     const onKey = (e: KeyboardEvent) => {
+      if (!shortcutAllowed(e, document.activeElement, { modalOpen: modal(), pttCode: null })) return;
+      if (e.code === client.state.get().pttKey) client.toggleMic();
+      else if (e.code === SPEAKER_KEY) client.toggleSpeaker();
+      else return;
       e.preventDefault();
-      e.stopPropagation();
-      if (e.code !== 'Escape') client.setPttKey(e.code);
-      setBinding(false);
     };
     const onMouse = (e: MouseEvent) => {
-      if (isPttMouseButton(e.button)) {
-        // the release (mouseup / auxclick / back-forward) is then swallowed by the new binding
-        e.preventDefault();
-        e.stopPropagation();
-        client.setPttKey(mouseCode(e.button));
-      }
-      setBinding(false);
+      if (!isPttMouseButton(e.button) || mouseCode(e.button) !== client.state.get().pttKey || modal()) return;
+      e.preventDefault();
+      client.toggleMic();
     };
-    window.addEventListener('keydown', onKey, { capture: true });
-    window.addEventListener('mousedown', onMouse, { capture: true });
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('mousedown', onMouse);
     return () => {
-      window.removeEventListener('keydown', onKey, { capture: true });
-      window.removeEventListener('mousedown', onMouse, { capture: true });
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onMouse);
     };
-  }, [binding, client]);
+  }, [client]);
 
   // Storyteller announcement: one request, no keep-alive (v2.3). The server ends it by itself (90 s
   // without talking, a few minutes at most, nightfall, a home visit); we then drop our request, and
@@ -187,7 +165,48 @@ export function VoicePanel({ conn }: { conn: RoomConnection; account: AccountVie
   // (v2.3) 'disabled' = host kill switch, 'busy' = capacity cap (both reconnect by themselves), 'idle' = voice was switched off.
   const unavailable = ['not_configured', 'quota_exhausted', 'provider_error', 'disabled', 'busy', 'idle'].includes(s.availability);
   const announceHeard = s.participants.some((p) => p.announce && p.speaking);
-  const badge = micBadge(s);
+  const mic = micOn(s);
+  const speaker = speakerOn(s);
+  const micKey = keyLabel(s.pttKey);
+  const blocked = s.availability === 'not_configured';
+  const micState = !s.enabled ? 'Off' : s.mic === 'requesting' ? 'Asking…' : s.mic !== 'ready' ? 'Blocked' : mic ? 'On' : 'Off';
+  /** The two switches, as in a call app: icon + state + key. */
+  const switches = (
+    <div class="ctv-switches" role="group" aria-label="Voice switches">
+      <button
+        class={`ctv-switch ${mic ? 'on' : 'off'}${s.transmitting && s.localSpeaking ? ' speaking' : ''}`}
+        onClick={() => client.toggleMic()}
+        disabled={blocked || s.loading}
+        aria-pressed={mic}
+        aria-label={mic ? `Turn your mic off (${micKey})` : `Turn your mic on (${micKey})`}
+        title={!s.enabled ? `Turn your mic on (${micKey}); your speaker stays off. Your browser will ask for the microphone.` : mic ? `Your mic is on: people near you hear you (${micKey} turns it off)` : `Your mic is off (${micKey} turns it on)`}
+      >
+        <VoiceIcon kind="mic" on={mic} />
+        <span class="ctv-switch-label">
+          <b>Mic</b>
+          <small>
+            {micState} <kbd>{micKey}</kbd>
+          </small>
+        </span>
+      </button>
+      <button
+        class={`ctv-switch ${speaker ? 'on' : 'off'}`}
+        onClick={() => client.toggleSpeaker()}
+        disabled={blocked || s.loading}
+        aria-pressed={speaker}
+        aria-label={speaker ? 'Turn your speaker off (B)' : 'Turn your speaker on (B)'}
+        title={!s.enabled ? 'Turn your speaker on to hear people near you (B); your mic stays off' : speaker ? 'You hear people near you (B turns it off)' : 'You hear nobody (B turns your speaker on)'}
+      >
+        <VoiceIcon kind="speaker" on={speaker} />
+        <span class="ctv-switch-label">
+          <b>Speaker</b>
+          <small>
+            {s.loading ? 'Loading…' : speaker ? 'On' : 'Off'} <kbd>B</kbd>
+          </small>
+        </span>
+      </button>
+    </div>
+  );
   const inHouse = !!s.zone?.startsWith('bld:house-') && s.link === 'connected';
   // Night/house visit: an unmistakable "private with the Storyteller" banner.
   const privateWith = !inHouse
@@ -261,9 +280,10 @@ export function VoicePanel({ conn }: { conn: RoomConnection; account: AccountVie
               <span class={`ctv-dot ctv-dot-${linkDot(s)}`} /> Voice
             </>
           )}
-          {s.enabled && (
-            <span class={`ctv-mic ctv-mic-${badge.cls}`}>
-              <MicIcon off={badge.off} /> {badge.text}
+          {s.availability !== 'not_configured' && (
+            <span class="ctv-pill-icons" aria-label={`${mic ? 'Mic on' : 'Mic off'}, ${speaker ? 'speaker on' : 'speaker off'}`}>
+              <VoiceIcon kind="mic" on={mic} scale={1} />
+              <VoiceIcon kind="speaker" on={speaker} scale={1} />
             </span>
           )}
           {talkers.length > 0 && (
@@ -282,13 +302,15 @@ export function VoicePanel({ conn }: { conn: RoomConnection; account: AccountVie
       <div class="ctv-head">
         <span class={`ctv-dot ctv-dot-${linkDot(s)}`} />
         <span class="ctv-title">Voice</span>
-        {s.enabled && s.zone && <span class={`ctv-zone ctv-zone-${s.mode ?? 'none'}`}>{z.title}</span>}
-        <span class="ctv-spacer" />
-        {s.enabled && (
-          <span class={`ctv-mic ctv-mic-${badge.cls}`} aria-label={`Microphone: ${badge.text}`}>
-            <MicIcon off={badge.off} /> {badge.text}
+        {s.enabled && s.zone && (
+          <span class={`ctv-zone ctv-zone-${s.mode ?? 'none'}`} title={z.hint}>
+            {z.title}
           </span>
         )}
+        <span class="ctv-spacer" />
+        <button class="ctv-icon" onClick={() => openSettings('audio')} title="Microphone and speaker devices, the mic key, busy-room mute, sound volumes">
+          Settings
+        </button>
         <button class="ctv-icon" onClick={() => setOpen(false)} title="Hide the voice panel">
           Hide
         </button>
@@ -301,18 +323,16 @@ export function VoicePanel({ conn }: { conn: RoomConnection; account: AccountVie
 
       {!s.enabled ? (
         <div class="ctv-body">
-          <button class="primary ctv-enable" onClick={() => void client.enable()} disabled={s.availability === 'not_configured' || s.loading}>
-            {s.loading ? 'Loading voice…' : 'Enable voice'}
-          </button>
+          {switches}
           <p class="ctv-note">
-            Talk to whoever is near you in town. Your browser will ask to use the microphone — you can also play without
-            one and just listen.
+            Talk to whoever is near you in town: <b>Mic</b> ({micKey}) to talk, <b>Speaker</b> (B) to just listen. Your browser
+            asks for the microphone once.
           </p>
         </div>
       ) : (
         <div class="ctv-body">
-          {s.zone && <p class="ctv-note ctv-where">{z.hint}</p>}
-          {heard && <p class={`ctv-note ctv-heard ${s.heardBy.length ? '' : 'ctv-heard-none'}`}>{heard}</p>}
+          {switches}
+          {heard && mic && <p class={`ctv-note ctv-heard ${s.heardBy.length ? '' : 'ctv-heard-none'}`}>{heard}</p>}
           {s.announce.room && !s.announce.canPublish && (
             <p class={`ctv-note ctv-announce ${announceHeard ? 'speaking' : ''}`}>The Storyteller is addressing the town.</p>
           )}
@@ -342,74 +362,6 @@ export function VoicePanel({ conn }: { conn: RoomConnection; account: AccountVie
           )}
           {s.link === 'reconnecting' && <p class="ctv-note">{s.lastError ?? 'Reconnecting voice… (no need to reload)'}</p>}
 
-          <div class="ctv-row">
-            <div class="ctv-seg" role="group" aria-label="Microphone mode">
-              <button class={s.inputMode === 'ptt' ? 'on' : ''} onClick={() => client.setInputMode('ptt')}>
-                Push-to-talk
-              </button>
-              <button class={s.inputMode === 'open' ? 'on' : ''} onClick={() => client.setInputMode('open')}>
-                Open mic
-              </button>
-            </div>
-          </div>
-          <div class="ctv-row">
-            {s.inputMode === 'ptt' && (
-              <button class={`ctv-key ${binding ? 'binding' : ''}`} onClick={() => setBinding(true)} title="Change push-to-talk: a key, or the middle / side mouse button">
-                {binding ? 'Press a key or a mouse button (middle/side)… Esc cancels' : `Hold ${keyLabel(s.pttKey)}`}
-              </button>
-            )}
-            <button class={s.muted ? 'on' : ''} onClick={() => client.setMuted(!s.muted)} aria-pressed={s.muted} disabled={s.mic !== 'ready'}>
-              {s.muted ? 'Unmute' : 'Mute'}
-            </button>
-            <button class={s.deafened ? 'on' : ''} onClick={() => client.setDeafened(!s.deafened)} aria-pressed={s.deafened}>
-              {s.deafened ? 'Undeafen' : 'Deafen'}
-            </button>
-          </div>
-          {s.inputMode === 'ptt' && s.mic === 'ready' && (
-            <button
-              class={`ctv-wide ctv-hold ${s.pttHeld ? 'on' : ''}`}
-              disabled={s.muted || s.deafened}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-                client.holdPtt(true);
-              }}
-              onPointerUp={() => client.holdPtt(false)}
-              onPointerCancel={() => client.holdPtt(false)}
-              onLostPointerCapture={() => client.holdPtt(false)}
-              onContextMenu={(e) => e.preventDefault()}
-              aria-pressed={s.pttHeld}
-            >
-              {s.pttHeld ? 'Talking… release to stop' : 'Hold here to talk'}
-            </button>
-          )}
-          {s.inputMode === 'open' && (
-            <label class="ctv-check" title={`On an open mic, arriving in a room of 8 or more people mutes you once.`}>
-              <input type="checkbox" checked={s.crowdMute} onChange={(e) => client.setCrowdMute((e.currentTarget as HTMLInputElement).checked)} /> Join busy rooms muted
-            </label>
-          )}
-          <div class={`ctv-tx ${s.transmitting ? 'live' : ''} ${s.localSpeaking ? 'speaking' : ''}`}>
-            {s.mic !== 'ready'
-              ? s.mic === 'requesting'
-                ? 'Waiting for microphone…'
-                : 'Listening only'
-              : !s.canPublish && !s.announce.canPublish
-                ? 'Not in a voice area'
-                : s.transmitting
-                  ? 'Transmitting'
-                  : s.muted
-                    ? 'Muted'
-                    : s.inputMode === 'ptt'
-                      ? `Hold ${keyLabel(s.pttKey)} to talk`
-                      : 'Mic idle'}
-          </div>
-          <DeviceSettings client={client} s={s} />
-          <button class="ctv-small ctv-more" onClick={() => openSettings('audio')} title="Push-to-talk key, busy-room mute, devices and sound volumes">
-            Voice &amp; sound settings…
-          </button>
-          <button class="ctv-small ctv-more" onClick={() => setDebug((d) => !d)} title="Voice debug overlay" aria-pressed={debug}>
-            {debug ? 'Hide connection details' : 'Connection details'}
-          </button>
           {isStoryteller && (
             <button
               class={`ctv-wide ${announcing || announceLive ? 'on' : ''}`}
@@ -453,6 +405,11 @@ export function VoicePanel({ conn }: { conn: RoomConnection; account: AccountVie
         </div>
       )}
       {debug && <VoiceDebug client={client} names={names} />}
+      {debug && (
+        <button class="ctv-small ctv-more ctv-debug-close" onClick={() => voiceDebugOpen.set(false)}>
+          Hide connection details
+        </button>
+      )}
     </div>
   );
 }

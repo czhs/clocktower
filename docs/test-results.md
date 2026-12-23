@@ -736,3 +736,42 @@ Run on the editing machine with Node 24 (not on the host; the branch is local on
 
 Not run: e2e (`lobby`, `hd-cast`, `v2-phone` specs were updated for the character dialog; other specs still click the removed "Hide lobby details" button, guarded by `isVisible`), load tests, real microphones on two machines (only a manual two-window check by the user, which looked right).
 
+
+## 2026-12-22: voice switches (Mic / Speaker, player-list icons) (editing machine)
+
+On `main` at `ba5a9a3` plus the uncommitted voice change. Node 24, not on the host.
+
+| Command | Result |
+|---|---|
+| `pnpm --filter @ct/client run typecheck`, `pnpm --filter @ct/server run typecheck` | ✅ |
+| `pnpm vitest run` (all) | ❌ 2 failed / 2337 passed: the `settings.prefs` reset expectation (`inputMode` default is now `'open'`; test updated, then ✅), the known repo-hygiene host-recon failure (predates this work), and `story.room.test.ts` failed to load during the full run but passes alone (✅ on its own, also on HEAD) |
+| Headless Chrome, 1 client (`docker compose` preview, fake mic) | ✅ Mic click turns voice on with the mic on; V turns the mic off and on; B turns the speaker (and mic) off; V while the speaker is off turns both on |
+| Headless Chrome, 2 clients | ✅ Bob's player list shows Alice's mic and speaker: on/on after Mic (once the mic is ready), mic off after V, both off after B |
+
+Follow-up (same day): V and B made independent. Client typecheck ✅. `pnpm vitest run apps/client/test` ✅ 85 files / 1081 tests. Headless Chrome ✅: starting from both off, V turns on only the mic. B then turns the speaker on and off while the mic stays on and keeps sending. V turns only the mic off, and B only the speaker on.
+
+Follow-up 2: a reload used to turn voice back on with the speaker on and the mic off, whatever they were before, so B looked switched on by V. Both switches now persist per tab (`sessionStorage` `ct.voice.switches`). Client typecheck ✅. Headless Chrome ✅: V from off, then reload, gives mic on / speaker off; V and V again leave the speaker off; after B and a reload, both are on.
+
+Follow-up 3: the How to play tab bar showed a scroller. The v3 frame on the selected tab overflowed the bar, which can scroll sideways. Fix in `help.css`: no vertical overflow, no scrollbar, no shrinking, and tighter tabs under 480 px. Headless Chrome ✅ at 1280×800 and 390×800: the tab content fits (`scrollHeight == clientHeight`, `scrollWidth == clientWidth`) and all 5 tabs show.
+
+Follow-up 4: Notebook in the waiting room. Client typecheck ✅. `pnpm vitest run apps/client/test/notebook.test.ts` ✅ 11 tests. Headless Chrome ✅ (1280×800, waiting room): the book shows, N opens it, Esc closes it, and the text survives a reload. Not checked: the "Waiting-room notes" section inside a running game.
+
+Follow-up 5: Notebook button at the bottom (a waiting-room C preview was tried here too and then removed again on request). Client typecheck ✅. Headless Chrome ✅ (1280×800): the book sits 8 px left of Pins, bottoms aligned (837-935 vs 943-1010, y 750-788). C opens the preview (Washerwoman), "Another character" switches it (Mayor), C closes it, and N still opens the drawer.
+
+Follow-up 6: notebook role-guess strip; C back to game only. Client typecheck ✅; `vitest run apps/client/test` ✅. Headless Chrome ✅:
+- Waiting room, 5 players: 5 cards, with 22 Trouble Brewing roles plus "Role?". Clicking shows "The game hasn't started yet…", which disappears after about 2.5 s. Picking a role is undone.
+- Automatic game, 5 players: guessing Imp on another player and Chef on yourself saves ("✓ Saved"). Both show as icons in the seat rows and survive a reload.
+
+Not run: `tests/e2e/voice-live.spec.ts`. It still clicks the removed buttons (Enable voice, Open mic, Deafen, Push-to-talk) and needs updating to Mic / Speaker.
+
+## 2026-12-22: docs follow-up after the Online Grimoire / UI clean-up commits (editing machine)
+
+On `main` at `ba5a9a3` plus this docs change (How to play and Settings key list text only). Node 24, not on the host.
+
+| Command | Result |
+|---|---|
+| `pnpm --filter @ct/client run typecheck` | ✅ |
+| `pnpm vitest run apps/client/test tests/security` | ❌ 1 failed / 1302 passed / 10 skipped (includes the new `grimoire.swap` and `tips` tests): only the known `repo-hygiene` "host docs carry no host recon" (a GPU model name already in `docs/progress.md`) |
+| `pnpm vitest run apps/server/test/story.room.test.ts apps/server/test/talk.test.ts` | ✅ 2 files / 16 tests |
+
+Not run here: the e2e specs `v3-grimoire`, `v3-home-tips`, `v3-camera`, `voice-live`.

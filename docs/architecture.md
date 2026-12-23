@@ -56,7 +56,7 @@ all browsers ──WebRTC (UDP/TURN)──▶ LiveKit Cloud (never via Funnel)
 ## Lobby lifecycle (authoritative in LobbyDirectoryService + GameRoom)
 
 ```
-create ──▶ WAITING ──start(ST, 5..max players)──▶ STARTING(setup) ──▶ DAY ⇄ NIGHT ──▶ FINISHED
+create ──▶ WAITING ──start(ST, players = story size)──▶ STARTING(setup) ──▶ DAY ⇄ NIGHT ──▶ FINISHED
               ▲                                                                     │
               └──────────────────────── rematch (same members) ─────────────────────┘
 any state ──(no connected members for LOBBY_IDLE_TIMEOUT_SEC)──▶ DISPOSED (directory 'remove')
@@ -73,6 +73,10 @@ any state ──(no connected members for LOBBY_IDLE_TIMEOUT_SEC)──▶ DISPO
 - Waiting-room disconnect: seat held 30 s then released. In-game disconnect: seat held for the rest
   of the match (game never destroyed by brief disconnects); room disposes only after the idle timeout
   with zero connected members.
+- Start rule (`rooms/memberUtil.ts` `startBlockers`): a Storyteller, everyone connected and ready, and
+  **exactly** as many players as the Storyteller's story has characters (online Grimoire, 2026-12-21). With
+  `REQUIRE_STORY` (default on, off when `APP_ENV=test`) a human game cannot start before a story is set;
+  without a story rule (automatic games, or `REQUIRE_STORY` off with no story) it is MIN_PLAYERS..maxPlayers.
 - Storyteller seat: claimed only while waiting via `lobby:claimStoryteller` (if open) or explicit
   `lobby:transferStoryteller` by host/current ST. ST is not counted in player capacity. During a
   game, if the ST disconnects the game pauses timers (bedtime countdown) until they return.
@@ -287,7 +291,7 @@ visits player B (modulo timestamps).
     - S2C: `table:view` (per member) and `table:error {message}`.
   - **Secrecy:** a player's view carries public seat info (name, whether that seat's holder has looked, dead) plus ONLY their own character, after they flip. A Drunk / Lunatic sees `shown` (the believed character). The Storyteller's view carries everything, with opaque per-table member ids, never account ids. Poisoned and red-herring markers are Storyteller only.
   - **Not covered (open):** the `/internal/active-games` deploy guard does not count tables. The room has no per-message rate limit or violation score. See docs/progress.md "State after v3.5".
-- 2026-12-15 (talk modes: normal / whispering, chat bubbles, talk outlines; local branch, not deployed).
+- 2026-12-15 (talk modes: normal / whispering, chat bubbles, talk outlines; merged 2026-12-20 in PR #22, no deploy recorded).
   - **Protocol:**
     - `talkShared.ts` (zod-free, in the browser entry): `TALK {whisperRadiusTiles 3, whisperMarginPx 8, bubbleMs 5000, maxBubbles 3, speakingTtlMs 8000, speakingRefreshMs 3000}` and `whisperRadiusPx(tileSize)`.
     - `talk.ts`: C2S `talk:mode {whisper}` (limit 6, 2/s) and `talk:speaking {on}` (limit 10, 3/s). S2C `talk:state {whisper, active, near[]}`, `talk:whisperers {talking[], heard[]}` and `chat:hidden {pid, id, at}`.
@@ -306,3 +310,12 @@ visits player B (modulo timestamps).
     - Bubbles (both renderers, `game/social/speech.ts`): one bubble per line for 5 s, up to 3 per speaker (your own lines always bubble for you, the Storyteller's too), newest at the bottom. A 4th line pops the topmost with the events-atlas poof. Unreadable lines show as a small "…" bubble.
     - Talking outlines: green for everyone you hear and for yourself whenever your mic is live. Amber for a whisperer you can see but are out of range of.
 - 2026-12-16 (local preview only; no protocol change). `compose.yaml` adds a `livekit` service (`livekit/livekit-server --dev`, node IP 127.0.0.1, ports 7880 / 7881 tcp / 7882 udp on 127.0.0.1). The `app` service uses `network_mode: service:livekit`, so `ws://localhost:7880` reaches LiveKit both from the browser and from the server (one `LIVEKIT_URL`). The app's port 3002 is published on the `livekit` service. The defaults are `devkey` / `secret`, overridable with `CT_LOCAL_LIVEKIT_*`. Prod and dev on the host are unaffected.
+- 2026-12-22 (voice switches, editing machine). All additive.
+  - **Protocol:** `voice.ts` adds `VoiceStateMsg {mic, speaker}` (strict). The `C2S` map gains `'voice:state'`, and `MemberView` gains `voice?: {mic, speaker}`.
+  - **Server:** `GameRoom` rate-limits `voice:state` (capacity 8, 2/s) and stores it on the seat (null when both are off). It clears on leave and is shown in `memberView` only while the member is connected. It is the player's own public switch state, with no grant or zone data.
+  - **Client:** `VoiceClient` sends it debounced (250 ms) when `micOn`/`speakerOn` change, and again whenever the room connection opens.
+- 2026-12-21 (online Grimoire, clcos; logged 2026-12-22). All additive.
+  - **Protocol:** `PREPARE_DEALS` gains `'story'`. `StPrepareView.story?: StStoryView {script, storyId ('<preset id>' | 'random' | 'custom'), name, characters[]}` (Storyteller's own view only). `StPreparePatch.story?: StStoryPick | null` with `StStoryPick {storyId, playerCount 5..15, characters? (custom only)}`; null clears it. `LobbyRoomView.storyPlayers?: number` is public: only the count, never the characters.
+  - **Server:** `game/index.ts` `resolveStory` turns a pick into exact characters with the table-mode story code (`tableStoryById`, `randomTableStory`, `tableStoryBag`, `tableBagProblems`); setting a story sets deal `'story'`. At the start, deal `'story'` becomes a `deal_bag` of those characters (random seats, the Drunk's seat random too). A story of another script stops counting after a script change, and the seated Storyteller may now send `lobby:settings` with only `script`. `storyPlayers` feeds the start rule (see "Lobby lifecycle"). New env `REQUIRE_STORY` (bool or `auto`; default on except `APP_ENV=test`).
+  - **Client:** `ui/storyteller/lobbyGrimoire.tsx` (waiting room, lazy) and `grimoire.tsx` (in game, key G: seats, tokens, next step, tonight's visits, Visit = teleport), `swap.ts`. Shared table-mode parts moved to `ui/table/parts.tsx`. Design notes: docs/auto-storyteller.md "Preparing in the waiting room".
+  - **Same day, no protocol change:** labelled buttons and the phone Menu, home tips (`ui/hud/tips.ts`, `HomeTips.tsx`), the outdoor follow camera (`game3d/input/camera.ts`), small-window layout fixes.

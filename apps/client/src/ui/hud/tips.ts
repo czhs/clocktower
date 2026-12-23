@@ -38,7 +38,7 @@ export function homeTips(view: TipView, touch: boolean): HomeTip[] {
   add('Your character card', `Open it at the top left${key('C')}. It shows your ability, everyone in town, and everything you were told in private.`);
   add('Private talks', 'Inside a house, only the people in it can hear you or read your chat. Walk into any house by day to talk in private.');
   add('Whispering', touch ? 'Outside, tap “Talking normally” to whisper: only people right next to you can hear or read you.' : 'Outside, press T to whisper: only people right next to you can hear or read you.');
-  add('Notebook', `Write down what people claim${touch ? ' with the Notebook button at the top' : ' with the Notebook button, or press N'}. Nobody else can see it.`);
+  add('Notebook', `Write down what people claim${touch ? ' with the Notebook button at the bottom' : ' with the Notebook button, or press N'}. Nobody else can see it.`);
   add('Nominating', 'When nominations open, open your character card and press Nominate beside a name. You can do it once a day.');
   add('Voting', `Press Raise hand${key('H')} before the clock hand reaches you. The player with the most votes is executed, if at least half of the living voted for them.`);
   if (you.alive) add('If you die', 'You keep talking and playing, and you get one last vote to use whenever you like.');

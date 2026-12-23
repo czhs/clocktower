@@ -63,6 +63,14 @@ export const VoiceStatusMsg = z.object({
 });
 export type VoiceStatusMsg = z.infer<typeof VoiceStatusMsg>;
 
+/**
+ * (additive, mic / speaker toggles) The player's own voice switches, shown to everyone in the lobby next to
+ * their name (`MemberView.voice`). Sent on change. Both false = voice off. Public by design, like a call app:
+ * it says nothing about the game (not who talks, not where).
+ */
+export const VoiceStateMsg = z.object({ mic: z.boolean(), speaker: z.boolean() }).strict();
+export type VoiceStateMsg = z.infer<typeof VoiceStateMsg>;
+
 /** Storyteller push-to-announce to the whole lobby. */
 export const VoiceAnnounceMsg = z.object({ active: z.boolean() });
 

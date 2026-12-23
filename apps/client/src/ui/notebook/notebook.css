@@ -1,22 +1,25 @@
-/* OWNED BY notebook. Private notebook: a book button at the left end of the top-right toolbar and a
+/* OWNED BY notebook. Private notebook: a book button at the bottom (left of Point & pins) and a
    compact drawer over the right edge of the town (bottom sheet on phones). Matches the HUD:
    near-opaque Panel ink, 1px Frame iron keyline, gold for the few accents. */
 
-/* ---- book button (positioned next to .ct-toolbar by Notebook.tsx; CSS position = fallback) ---- */
+/* ---- book button (bottom of the screen, left of Point & pins: placed by Notebook.tsx; CSS = fallback) ---- */
 .ctn-book {
-  position: fixed; z-index: 32; top: calc(10px + var(--safe-top)); right: calc(160px + var(--safe-right));
-  min-height: 30px; height: 30px; padding: 0 10px; font-size: 13px; gap: 6px; white-space: nowrap; display: flex; align-items: center; justify-content: center;
-  background: #2a2736f0; color: var(--accent); box-shadow: 0 3px 12px #0008;
+  position: fixed; z-index: 29; bottom: calc(12px + var(--safe-bottom)); right: calc(250px + var(--safe-right));
+  height: 38px; min-height: 0; padding: 0 12px 0 8px; border-radius: 19px; font-size: 13px; gap: 6px; white-space: nowrap;
+  display: flex; align-items: center; justify-content: center; color: var(--text);
+  background: radial-gradient(circle at 40% 35%, #3a3346, #1b1724 75%); border: 2px solid var(--accent);
+  box-shadow: 0 0 0 2px #3a2a10, 0 3px 10px #000a; transition: transform 120ms ease-out;
 }
-.ctn-book.on { border-color: var(--accent); background: #3a3222f0; }
-.ctn-book svg { display: block; }
+.ctn-book:hover { transform: translateY(-1px); }
+.ctn-book svg { display: block; color: var(--accent); }
+.ctn-book.on { background: radial-gradient(circle at 40% 35%, #4a3f2a, #241c10 75%); }
 
 /* ---- drawer ---------------------------------------------------------------------------------- */
 .ctn {
   position: fixed; z-index: 29; /* below the voice panel (30) and chat (35): both stay usable */
   top: calc(48px + var(--safe-top)); right: calc(12px + var(--safe-right)); bottom: calc(12px + var(--safe-bottom));
   width: min(380px, calc(100vw - 24px)); display: flex; flex-direction: column; overflow: hidden;
-  background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+  background: #211f2c; /* opaque Panel ink: the player list must not show through */ border: 1px solid var(--border); border-radius: 6px;
   box-shadow: 0 10px 30px #000b, inset 0 0 0 1px #c9a24a14; font-size: 14px; color: var(--text);
   outline: none; touch-action: pan-y; -webkit-user-select: text; user-select: text;
   animation: ctn-in 160ms ease-out both;
@@ -45,7 +48,7 @@
 /* one row per seat: portrait | name + seat | ★ ? ✗ | role guess, then the note across the row */
 .ctn-seats { list-style: none; margin: 0; padding: 0; }
 .ctn-seat {
-  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; grid-template-rows: auto auto;
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-rows: auto auto;
   column-gap: 6px; row-gap: 3px; align-items: center; padding: 6px 2px; border-bottom: 1px solid #3d335055;
 }
 .ctn-portrait {
@@ -72,13 +75,7 @@
 .ctn .ctn-mark-unsure[aria-pressed='true'] { background: var(--good); border-color: #b9d2ee; }
 .ctn .ctn-mark-distrust[aria-pressed='true'] { background: var(--evil); border-color: #f0a29b; }
 
-.ctn-guess { display: flex; align-items: center; gap: 3px; }
-.ctn-guess .ct-role-icon { flex: none; }
-.ctn .ctn-guess select {
-  width: 96px; font-size: 12px; padding: 3px 18px 3px 6px; min-height: 26px; color: var(--muted);
-  background-color: #17151f; background-position: right 5px center;
-}
-.ctn .ctn-guess select.set { color: var(--text); width: 104px; }
+.ctn-name-guess { vertical-align: -3px; margin-right: 4px; }
 .ctn-note {
   grid-column: 2 / -1; width: 100%; font-size: 13px; padding: 4px 8px; min-height: 28px;
   background: #17151fcc; border-color: #3a3646;
@@ -103,12 +100,8 @@
     border-radius: 2px; background: #45425099;
   }
   .ctn .ctn-close { min-height: 36px; min-width: 40px; }
-  /* row 1: portrait | name | ★ ? ✗ ; row 2: role guess | one-line note */
-  .ctn-seat { grid-template-columns: 40px 112px minmax(0, 1fr) auto; }
-  .ctn-who { grid-column: 2 / 4; }
-  .ctn-guess { grid-column: 2; grid-row: 2; min-width: 0; }
-  .ctn .ctn-guess select, .ctn .ctn-guess select.set { width: auto; flex: 1; min-width: 0; min-height: 36px; font-size: 14px; }
-  .ctn-note { grid-column: 3 / -1; grid-row: 2; min-height: 36px; font-size: 16px; /* 16px: no iOS zoom on focus */ }
+  /* row 1: portrait | name | ★ ? ✗ ; row 2: one-line note (role guesses live in the strip on top) */
+  .ctn-note { min-height: 36px; font-size: 16px; /* 16px: no iOS zoom on focus */ }
   .ctn .ctn-mark { width: 32px; height: 32px; font-size: 16px; }
   .ctn-text { font-size: 16px; }
   .ctn-portrait { align-self: start; margin-top: 2px; }
@@ -120,3 +113,45 @@
 @media (prefers-reduced-motion: reduce) {
   .ctn { animation: none; }
 }
+
+/* ---- waiting-room scratchpad (no game yet) and its copy under the game's notes ---- */
+.ctn-lobby .ctn-body { padding-top: 8px; display: flex; flex-direction: column; }
+.ctn-lobby .ctn-page { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.ctn-lobby .ctn-text { flex: 1; min-height: 160px; resize: none; }
+.ctn-lobby-notes { margin-top: 10px; border-top: 1px solid #3d335055; padding-top: 6px; }
+.ctn-lobby-notes summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 4px 0; }
+.ctn-lobby-notes[open] summary { color: var(--accent); }
+
+/* ---- role-guess strip (top of the notebook): one card per player, scrolls sideways ---- */
+.ctn-guesses { display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid #3d335055; }
+.ctn-strip {
+  list-style: none; margin: 0; padding: 2px 0 6px; display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden;
+  overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: #6b6478 transparent;
+}
+.ctn-strip::-webkit-scrollbar { height: 6px; }
+.ctn-strip::-webkit-scrollbar-thumb { background: #6b6478; border-radius: 0; }
+.ctn-card {
+  flex: none; width: 92px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px 5px;
+  background: #17151f; border: 1px solid #3a3646; border-radius: 4px; scroll-snap-align: start;
+}
+.ctn-card.me { border-color: #8a7444; }
+.ctn-card.set { border-color: var(--accent); }
+.ctn-card-face {
+  position: relative; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: #0f0e14; border: 1px solid var(--border);
+}
+.ctn-card-face .ct-cast-portrait { border-radius: 50%; overflow: hidden; }
+.ctn-card-role { position: absolute; right: -6px; bottom: -4px; filter: drop-shadow(0 1px 1px #000c); }
+.ctn-card-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 1.2; }
+.ctn-card.me .ctn-card-name { color: var(--accent); }
+.ctn-card.dead .ctn-card-name { color: var(--muted); text-decoration: line-through; text-decoration-color: #d0543f88; }
+.ctn .ctn-strip select {
+  width: 100%; font-size: 11px; padding: 2px 14px 2px 4px; min-height: 24px; color: var(--muted);
+  background-color: #0f0e14; background-position: right 3px center;
+}
+.ctn .ctn-strip select.set { color: var(--text); }
+.ctn-strip-empty { margin: 0; font-size: 12px; color: var(--muted); font-style: italic; }
+/* same look as the chat's "Slow down a little" strip */
+.ctn-hint { padding: 3px 10px; font-size: 0.8rem; border-top: 1px solid var(--border); color: #f0b9a8; background: #3a171466; }
+.ctn-guesses + .ctn-page, .ctn-guesses + .ctn-seats { margin-top: 6px; }
+@media (max-width: 640px) { .ctn .ctn-strip select { min-height: 34px; font-size: 14px; } .ctn-card { width: 104px; } }
