@@ -148,7 +148,7 @@ export interface VoicePrefs {
   /** Per-person volume (pid → 0..1.5; 0 = silenced for me). Never reset by "Reset to defaults". */
   volumes: Record<string, number>;
 }
-export const VOICE_DEFAULTS: Readonly<Omit<VoicePrefs, 'volumes'>> = { inputMode: 'ptt', pttKey: PTT_DEFAULT, deviceId: null, outputId: null, crowdMute: true };
+export const VOICE_DEFAULTS: Readonly<Omit<VoicePrefs, 'volumes'>> = { inputMode: 'open', pttKey: PTT_DEFAULT, deviceId: null, outputId: null, crowdMute: true };
 
 function parseVolumes(v: unknown): Record<string, number> {
   const out: Record<string, number> = {};

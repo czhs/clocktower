@@ -1,21 +1,27 @@
 // OWNED BY notebook. Private per-game notebook (HUD). Mounted by GameScreen with {conn, touch}.
 //
-// A small book button sits at the left end of the top-right toolbar (N toggles it, except while
+// A book button sits at the bottom of the screen, left of Point & pins (N toggles it, except while
 // typing). It opens a compact drawer over the right edge of the town (a bottom sheet on phones):
 // every seat with their name + character portrait, a one-line note, a quick trust marker
 // (★ / ? / ✗) and a role guess; below that a free-text page. Everything autosaves (no save
 // button) to the server, which only ever sends it back to you. Nothing notifies, nothing is unread.
+// On top, a sideways strip of the players (not the Storyteller): portrait, name and a role guess
+// from the lobby's script. In the waiting room the guesses only say "the game hasn't started yet".
+// In the waiting room (no game yet) the same button opens a scratchpad kept on this device, per
+// lobby; once the game starts it stays available under the game's notes ("Waiting-room notes").
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   CHARACTER_IDS,
   CHARACTER_INFO,
+  SCRIPT_INFO,
   NOTEBOOK_NOTE_MAX,
   NOTEBOOK_TEXT_MAX,
   type CharacterId,
   type CharacterType,
   type NotebookMark,
   type PublicPlayerView,
+  type ScriptId,
 } from '@ct/protocol';
 import type { RoomConnection } from '../../net/room';
 import { useStore } from '../../net/store';
@@ -65,14 +71,25 @@ export function Notebook({ conn, touch }: { conn: RoomConnection; touch: boolean
   const drawerRef = useRef<HTMLElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const hasGame = !!game && !!nb.matchId;
+  const lobbyId = lobby?.lobby.id ?? null;
+  const lobbyMode = !game && !!lobbyId;
+  const shown = hasGame || lobbyMode;
+  const [lobbyText, setLobbyText] = useLobbyNotes(lobbyId);
+  const pool = useMemo(() => guessPool(lobby?.lobby.script ?? 'trouble-brewing'), [lobby?.lobby.script]);
+  const [hint, setHint] = useState<string | null>(null);
+  useEffect(() => {
+    if (!hint) return;
+    const t = setTimeout(() => setHint(null), 2500);
+    return () => clearTimeout(t);
+  }, [hint]);
 
   // Ask for the notebook once mounted (it may have been pushed before this UI existed).
   useEffect(() => {
     if (game && !nb.loaded) ctl.load();
   }, [ctl, !!game, nb.loaded]);
-  // Back in the waiting room (rematch): close; the next game brings a fresh notebook.
+  // Game starts or ends: close (the drawer switches between the scratchpad and the game notebook).
   useEffect(() => {
-    if (!game) setOpen(false);
+    setOpen(false);
   }, [!!game]);
 
   const close = () => {
@@ -85,7 +102,7 @@ export function Notebook({ conn, touch }: { conn: RoomConnection; touch: boolean
 
   // N toggles (never while typing / with modifiers / under a modal); Escape closes.
   useEffect(() => {
-    if (!hasGame) return;
+    if (!shown) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Escape' && open) {
         const inside = drawerRef.current?.contains(document.activeElement);
@@ -104,17 +121,95 @@ export function Notebook({ conn, touch }: { conn: RoomConnection; touch: boolean
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [hasGame, open]);
+  }, [shown, open]);
 
   // Opening moves focus into the drawer (not into a field: walking keys keep working).
   useEffect(() => {
     if (open) drawerRef.current?.focus({ preventScroll: true });
   }, [open]);
 
-  useToolbarDock(btnRef, hasGame);
+  useBottomDock(btnRef, shown);
   useVoiceClearance(drawerRef, open && !touch);
 
-  if (!hasGame) return null;
+  if (!shown) return null;
+  const toggleButton = (
+    <button
+      ref={btnRef}
+      class={`ctn-book${open ? ' on' : ''}`}
+      aria-label={open ? 'Close your notebook' : 'Open your private notebook'}
+      aria-expanded={open}
+      aria-controls="ctn-drawer"
+      title={touch ? 'Notebook (private)' : 'Notebook (private) · N'}
+      onClick={() => (open ? close() : setOpen(true))}
+    >
+      <BookGlyph /> Notebook
+    </button>
+  );
+  const head = (status: SaveStatus | null) => (
+    <header class="ctn-head">
+      <span class="ctn-title">Notebook</span>
+      {status ? (
+        <span class={`ctn-status ctn-status-${status}`} role="status" aria-live="polite">
+          {status === 'saved' && <span aria-hidden="true">✓ </span>}
+          {STATUS_TEXT[status]}
+        </span>
+      ) : (
+        <span class="ctn-status" />
+      )}
+      <button class="ctn-close" onClick={close} aria-label="Close notebook" title={touch ? 'Close' : 'Close · N or Esc'}>
+        ✕
+      </button>
+    </header>
+  );
+  const lobbyPage = (label: string) => (
+    <label class="ctn-page">
+      <span class="ctn-page-label">{label}</span>
+      <textarea
+        class="ctn-text"
+        value={lobbyText}
+        maxLength={NOTEBOOK_TEXT_MAX}
+        placeholder="Anything while you wait — who you know, plans, what to try this game…"
+        spellcheck={false}
+        onInput={(e) => setLobbyText((e.currentTarget as HTMLTextAreaElement).value)}
+      />
+    </label>
+  );
+  if (lobbyMode) {
+    return (
+      <>
+        {toggleButton}
+        {open && (
+          <aside
+            id="ctn-drawer"
+            ref={drawerRef}
+            class={`ctn ctn-lobby${touch ? ' ctn-touch' : ''}${reducedMotion() ? ' ctn-still' : ''}`}
+            tabIndex={-1}
+            role="complementary"
+            aria-label="Your private notebook"
+          >
+            {head(null)}
+            <p class="ctn-private">
+              <span aria-hidden="true">🔒</span> Only you can see this. It is saved on this device. When the game starts you also get a
+              row for every seat.
+            </p>
+            <div class="ctn-body">
+              <GuessStrip
+                people={(lobby?.members ?? [])
+                  .filter((m) => m.role === 'player')
+                  .map((m) => ({ key: m.pid, name: m.displayName, preset: m.cosmetics.preset ?? null, me: m.pid === lobby?.youPid, dead: false, guess: null }))}
+                pool={pool}
+                onGuess={() => setHint("The game hasn't started yet: guess roles once characters are dealt.")}
+                locked
+                hint={hint}
+              />
+              {lobbyPage('Notes')}
+            </div>
+          </aside>
+        )}
+      </>
+    );
+  }
+  if (!game) return null;
   const players = [...(game.players ?? [])].sort((a, b) => a.seat - b.seat);
   const mySeat = game.kind === 'player' ? game.you.seat : null;
   const presetOf = (pid: string) => lobby?.members.find((m) => m.pid === pid)?.cosmetics.preset ?? null;
@@ -124,17 +219,7 @@ export function Notebook({ conn, touch }: { conn: RoomConnection; touch: boolean
 
   return (
     <>
-      <button
-        ref={btnRef}
-        class={`ctn-book${open ? ' on' : ''}`}
-        aria-label={open ? 'Close your notebook' : 'Open your private notebook'}
-        aria-expanded={open}
-        aria-controls="ctn-drawer"
-        title={touch ? 'Notebook (private)' : 'Notebook (private) · N'}
-        onClick={() => (open ? close() : setOpen(true))}
-      >
-        <BookGlyph /> Notebook
-      </button>
+      {toggleButton}
       {open && (
         <aside
           id="ctn-drawer"
@@ -144,16 +229,7 @@ export function Notebook({ conn, touch }: { conn: RoomConnection; touch: boolean
           role="complementary"
           aria-label="Your private notebook"
         >
-          <header class="ctn-head">
-            <span class="ctn-title">Notebook</span>
-            <span class={`ctn-status ctn-status-${status}`} role="status" aria-live="polite">
-              {status === 'saved' && <span aria-hidden="true">✓ </span>}
-              {STATUS_TEXT[status]}
-            </span>
-            <button class="ctn-close" onClick={close} aria-label="Close notebook" title={touch ? 'Close' : 'Close · N or Esc'}>
-              ✕
-            </button>
-          </header>
+          {head(status)}
           <p class="ctn-private">
             <span aria-hidden="true">🔒</span> {isSt ? 'Your scratchpad — players never see it.' : 'Only you can see this — not even the Storyteller.'}
           </p>
@@ -174,6 +250,20 @@ export function Notebook({ conn, touch }: { conn: RoomConnection; touch: boolean
             </div>
           ) : (
             <div class="ctn-body">
+              <GuessStrip
+                people={players.map((p) => ({
+                  key: String(p.seat),
+                  name: p.name,
+                  preset: presetOf(p.pid),
+                  me: p.seat === mySeat,
+                  dead: !p.alive,
+                  guess: seatNote(nb.data, p.seat).guess ?? null,
+                  seat: p.seat,
+                }))}
+                pool={pool}
+                onGuess={(person, guess) => person.seat !== undefined && ctl.edit({ kind: 'guess', seat: person.seat, guess })}
+                hint={hint}
+              />
               <ul class="ctn-seats" aria-label="Players">
                 {players.map((p) => (
                   <SeatRow key={p.seat} player={p} preset={presetOf(p.pid)} me={p.seat === mySeat} note={seatNote(nb.data, p.seat)} ctl={ctl} />
@@ -190,6 +280,12 @@ export function Notebook({ conn, touch }: { conn: RoomConnection; touch: boolean
                   onInput={(e) => ctl.edit({ kind: 'text', text: (e.currentTarget as HTMLTextAreaElement).value })}
                 />
               </label>
+              {lobbyText && (
+                <details class="ctn-lobby-notes">
+                  <summary>Waiting-room notes (this device)</summary>
+                  {lobbyPage('Waiting-room notes')}
+                </details>
+              )}
               {full > 0.8 && <p class="ctn-full">Notebook {Math.min(100, Math.round(full * 100))}% full</p>}
             </div>
           )}
@@ -222,6 +318,7 @@ function SeatRow({
       </span>
       <span class="ctn-who">
         <span class="ctn-name" title={player.name}>
+          {guess && <RoleIcon id={guess} size={16} label={false} class="ctn-name-guess" />}
           {player.name}
           {me && <small> (you)</small>}
         </span>
@@ -243,29 +340,6 @@ function SeatRow({
             {m.glyph}
           </button>
         ))}
-      </span>
-      <span class="ctn-guess">
-        {guess && <RoleIcon id={guess} size={20} label={false} />}
-        <select
-          aria-label={`Role guess for ${player.name}`}
-          value={guess ?? ''}
-          class={guess ? 'set' : ''}
-          onChange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value;
-            ctl.edit({ kind: 'guess', seat, guess: v ? (v as CharacterId) : null });
-          }}
-        >
-          <option value="">Role?</option>
-          {GROUPS.map((g) => (
-            <optgroup key={g.type} label={g.label}>
-              {CHARACTER_IDS.filter((id) => CHARACTER_INFO[id].type === g.type).map((id) => (
-                <option key={id} value={id}>
-                  {CHARACTER_INFO[id].name}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
       </span>
       <input
         class="ctn-note"
@@ -289,6 +363,154 @@ function SeatRow({
   );
 }
 
+/** The roles one may guess: the lobby script's characters ('custom' has no fixed list: every regular character). */
+function guessPool(script: ScriptId): CharacterId[] {
+  const own = SCRIPT_INFO[script]?.characters ?? [];
+  const ids = (own.length ? own : CHARACTER_IDS) as readonly string[];
+  return ids.filter((id) => id in CHARACTER_INFO && GROUPS.some((g) => g.type === CHARACTER_INFO[id as CharacterId].type)) as CharacterId[];
+}
+
+interface GuessPerson {
+  key: string;
+  name: string;
+  preset: string | null;
+  me: boolean;
+  dead: boolean;
+  guess: CharacterId | null;
+  seat?: number;
+}
+
+/** Sideways strip: one card per player (portrait, name, role guess). `locked` = waiting room. */
+function GuessStrip({
+  people,
+  pool,
+  onGuess,
+  locked = false,
+  hint,
+}: {
+  people: GuessPerson[];
+  pool: CharacterId[];
+  onGuess: (p: GuessPerson, guess: CharacterId | null) => void;
+  locked?: boolean;
+  hint: string | null;
+}) {
+  const stripRef = useRef<HTMLUListElement>(null);
+  // A mouse wheel scrolls the strip sideways (it has no vertical room to scroll).
+  useEffect(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+  return (
+    <section class="ctn-guesses" aria-label="Role guesses">
+      <span class="ctn-page-label">Role guesses</span>
+      {people.length === 0 ? (
+        <p class="ctn-strip-empty">No players yet.</p>
+      ) : (
+        <ul class="ctn-strip" ref={stripRef}>
+          {people.map((p) => (
+            <li key={p.key} class={`ctn-card${p.me ? ' me' : ''}${p.dead ? ' dead' : ''}${p.guess ? ' set' : ''}`}>
+              <span class="ctn-card-face">
+                {p.preset ? <CastPortrait id={p.preset} size={40} crop="bust" ghost={p.dead ? true : undefined} /> : <span class="ctn-portrait-empty" aria-hidden="true" />}
+                {p.guess && <RoleIcon id={p.guess} size={20} label={false} class="ctn-card-role" />}
+              </span>
+              <span class="ctn-card-name" title={p.name}>
+                {p.me ? 'You' : p.name}
+              </span>
+              <select
+                aria-label={`Role guess for ${p.me ? 'yourself' : p.name}`}
+                value={p.guess ?? ''}
+                class={p.guess ? 'set' : ''}
+                onMouseDown={(e) => {
+                  if (!locked) return;
+                  e.preventDefault(); // no list to pick from before the game
+                  onGuess(p, null);
+                }}
+                onChange={(e) => {
+                  const sel = e.currentTarget as HTMLSelectElement;
+                  if (locked) {
+                    sel.value = '';
+                    onGuess(p, null);
+                    return;
+                  }
+                  onGuess(p, sel.value ? (sel.value as CharacterId) : null);
+                }}
+              >
+                <option value="">Role?</option>
+                {GROUPS.map((g) => {
+                  const ids = pool.filter((id) => CHARACTER_INFO[id].type === g.type);
+                  return ids.length ? (
+                    <optgroup key={g.type} label={g.label}>
+                      {ids.map((id) => (
+                        <option key={id} value={id}>
+                          {CHARACTER_INFO[id].name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null;
+                })}
+                {p.guess && !pool.includes(p.guess) && <option value={p.guess}>{CHARACTER_INFO[p.guess].name}</option>}
+              </select>
+            </li>
+          ))}
+        </ul>
+      )}
+      {hint && (
+        <div class="ctn-hint" role="alert">
+          {hint}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Waiting-room scratchpad: kept in this browser per lobby (never sent anywhere), saved as you type. */
+const LOBBY_NOTES_PREFIX = 'ct.notebook.lobby.';
+function useLobbyNotes(lobbyId: string | null): [string, (t: string) => void] {
+  const key = lobbyId ? LOBBY_NOTES_PREFIX + lobbyId : null;
+  const [text, setText] = useState('');
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<{ key: string; text: string } | null>(null);
+  const flush = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const p = pending.current;
+    pending.current = null;
+    if (!p) return;
+    try {
+      if (p.text) localStorage.setItem(p.key, p.text);
+      else localStorage.removeItem(p.key);
+    } catch {
+      /* storage full or blocked: the notes stay for this page only */
+    }
+  };
+  useEffect(() => {
+    let v = '';
+    try {
+      v = key ? (localStorage.getItem(key) ?? '') : '';
+    } catch {
+      v = '';
+    }
+    setText(v.slice(0, NOTEBOOK_TEXT_MAX));
+    return flush;
+  }, [key]);
+  const set = (t: string) => {
+    const v = t.slice(0, NOTEBOOK_TEXT_MAX);
+    setText(v);
+    if (!key) return;
+    pending.current = { key, text: v };
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(flush, 400);
+  };
+  return [text, set];
+}
+
 function BookGlyph(): JSX.Element {
   // A tiny pixel-ish closed book with a clasp (inherits the toolbar's accent colour).
   return (
@@ -302,26 +524,30 @@ function BookGlyph(): JSX.Element {
 }
 
 /**
- * Sit at the left end of the top-right toolbar row (.ct-toolbar: Play again / settings / help /
- * leave), whatever its width. Falls back to the CSS position if there is no toolbar.
+ * Sit at the bottom of the screen, just left of the Point & pins button (bottom-right dock),
+ * bottom edges aligned. The dock moves on its own (voice panel, touch layout), so follow it.
+ * Falls back to the CSS position if there is no dock.
  */
-function useToolbarDock(ref: { current: HTMLElement | null }, active: boolean) {
+function useBottomDock(ref: { current: HTMLElement | null }, active: boolean) {
   useLayoutEffect(() => {
     const el = ref.current;
-    const bar = document.querySelector<HTMLElement>('.ct-toolbar');
-    if (!active || !el || !bar) return;
+    if (!active || !el) return;
     const place = () => {
-      const r = bar.getBoundingClientRect();
-      if (!r.width) return;
-      el.style.right = `${Math.max(8, Math.round(window.innerWidth - r.left + 6))}px`;
-      el.style.top = `${Math.round(r.top + (r.height - el.offsetHeight) / 2)}px`;
+      const pins = document.querySelector<HTMLElement>('.cts-dock > button.cts-toggle:not(.cts-char)');
+      const r = pins?.getBoundingClientRect();
+      if (!r || !r.width) {
+        el.style.right = '';
+        el.style.bottom = '';
+        return;
+      }
+      el.style.right = `${Math.max(8, Math.round(window.innerWidth - r.left + 8))}px`;
+      el.style.bottom = `${Math.max(8, Math.round(window.innerHeight - r.bottom + (r.height - el.offsetHeight) / 2))}px`;
     };
     place();
-    const ro = new ResizeObserver(place);
-    ro.observe(bar);
+    const t = setInterval(place, 500); // the dock mounts late and moves with the voice panel
     window.addEventListener('resize', place);
     return () => {
-      ro.disconnect();
+      clearInterval(t);
       window.removeEventListener('resize', place);
     };
   }, [active]);

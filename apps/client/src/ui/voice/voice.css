@@ -187,3 +187,33 @@
     animation: none;
   }
 }
+
+/* (mic / speaker toggles, 2026-12-22) two call-app switches: pixel icon, state, key. On = brass, off = iron with
+   the icon crossed out in red. */
+.ctv-switches { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.ctv .ctv-switch {
+  display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 44px; padding: 6px 7px; font-size: 12.5px; text-align: left;
+  border: 2px solid var(--border); border-radius: var(--radius); background: var(--panel-sunk); color: var(--muted);
+  transition: border-color 120ms, background 120ms, box-shadow 120ms;
+}
+.ctv .ctv-switch .ctv-switch-label { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; white-space: nowrap; overflow: hidden; }
+.ctv .ctv-switch .ctv-switch-label b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.ctv .ctv-switch .ctv-switch-label small { font-size: 11px; font-variant: small-caps; letter-spacing: 0.05em; }
+.ctv .ctv-switch.off .ctv-switch-label small { color: #e08a78; }
+.ctv .ctv-switch.on .ctv-switch-label small { color: var(--accent); }
+.ctv .ctv-switch kbd {
+  font: 10px var(--mono); padding: 0 3px; margin-left: 3px; font-variant: normal; letter-spacing: 0; border: 1px solid var(--border); border-radius: 3px; color: var(--muted); background: #0006;
+}
+.ctv .ctv-switch.on { border-color: var(--accent); background: #3a2f1c; color: var(--text); }
+.ctv .ctv-switch.on .ctv-vicon { color: var(--accent); }
+.ctv .ctv-switch.on kbd { border-color: #c9a24a88; color: var(--accent); }
+.ctv .ctv-switch.off { border-color: #6b3a32; }
+.ctv .ctv-switch.off .ctv-vicon { color: #7d7688; }
+.ctv .ctv-switch.speaking { box-shadow: 0 0 0 1px var(--accent), 0 0 10px #d5b56a66; }
+.ctv .ctv-switch:hover:not(:disabled) { filter: brightness(1.12); }
+.ctv .ctv-switch:disabled { opacity: 0.55; }
+.ctv-vicon { display: block; flex: none; image-rendering: pixelated; }
+.ctv-pill-icons { display: inline-flex; align-items: center; gap: 4px; margin-left: 2px; }
+.ctv-pill-icons .ctv-vicon.on { color: var(--accent); }
+.ctv-pill-icons .ctv-vicon.off { color: #7d7688; }
+.ctv-debug-close { margin: 0 8px 8px; }

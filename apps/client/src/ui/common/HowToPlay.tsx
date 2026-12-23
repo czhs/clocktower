@@ -149,16 +149,16 @@ export function HowToPlay({ onClose, touch, onTour, initialTab }: { onClose: () 
                 indoors) read it, and it also pops up in a bubble over your head for 5 seconds (up to three at once).
               </li>
               <li>
-                <b>Whisper:</b> {touch ? 'tap' : <>press <kbd>T</kbd> or click</>} the <span class="ct-help-chip">Normal</span> chip in the chat box
+                <b>Whisper:</b> {touch ? 'tap' : <>press <kbd>T</kbd> or click</>} the <span class="ct-help-chip">Talking normally</span> chip in the chat box
                 to switch to <span class="ct-help-chip">Whispering</span>. Outdoors by day, only people within 3 steps of you hear your voice and
                 read your chat; your lines are marked <i>(whispered)</i>. Everyone else who can see you sees a <b>…</b> bubble, so they know you
                 are whispering but not what. Indoors and at night it makes no difference.
               </li>
               <li>
-                <b>While you wait:</b> <span class="ct-help-chip">✉ Share</span> (top right) gives the lobby code and link,{' '}
-                <span class="ct-help-chip">⚑ Lobby</span> shows the lobby's settings, and the round button with your character (above the pin
-                button, bottom right) lets you change character. The player list is on the right
-                {touch ? '; the arrow stripes fold the panels away.' : <>; <kbd>Tab</kbd> and <kbd>P</kbd> (or the arrow stripes) fold the panels away.</>}
+                <b>While you wait:</b> <span class="ct-help-chip">✉ Share</span> {touch ? '(in the Menu)' : '(top right)'} gives the lobby code and
+                link, <span class="ct-help-chip">⚑ Lobby</span> shows the lobby's settings, and the round <b>Character</b> button (above{' '}
+                <b>Pins</b>, bottom right) lets you change character. The player list is on the right
+                {touch ? '; the Hide / Show stripes fold the panels away.' : <>; <kbd>Tab</kbd> and <kbd>P</kbd> (or the Hide / Show stripes) fold the panels away.</>}
               </li>
               <li>
                 <b>The Storyteller</b> (hooded figure) runs the game: they know every character, wake you at night and announce deaths at dawn.
@@ -190,6 +190,10 @@ export function HowToPlay({ onClose, touch, onTour, initialTab }: { onClose: () 
             <ul>
               <li>When the bell tolls, walk home before the countdown ends (you are carried home if late).</li>
               <li>At night you can walk around your home, but its door is locked. You cannot see the town or who the Storyteller visits.</li>
+              <li>
+                <b>Tips at home:</b> while you wait in your house, a tips card explains what is happening, your character and how things work.
+                Use <b>Next</b> / <b>Back</b> to read on, or <b>Hide tips</b>.
+              </li>
               <li>
                 If your character acts at night the Storyteller will walk into your home and show you a prompt — choose, then wait for them to
                 leave.
@@ -235,15 +239,21 @@ export function HowToPlay({ onClose, touch, onTour, initialTab }: { onClose: () 
                 </tr>
                 <tr>
                   <td>
-                    <kbd>{pttLabel(storedPttCode() ?? 'KeyV')}</kbd> (hold)
+                    <kbd>{pttLabel(storedPttCode() ?? 'KeyV')}</kbd>
                   </td>
-                  <td>Push-to-talk (change it in ⚙ Settings or the Voice panel)</td>
+                  <td>Mic on / off (change the key in Settings → Audio &amp; voice)</td>
+                </tr>
+                <tr>
+                  <td>
+                    <kbd>B</kbd>
+                  </td>
+                  <td>Speaker on / off</td>
                 </tr>
                 <tr>
                   <td>
                     <kbd>C</kbd>
                   </td>
-                  <td>Your character card, Town list and notes</td>
+                  <td>Your character card and Town list (in a game)</td>
                 </tr>
                 <tr>
                   <td>
@@ -255,7 +265,7 @@ export function HowToPlay({ onClose, touch, onTour, initialTab }: { onClose: () 
                   <td>
                     <kbd>N</kbd>
                   </td>
-                  <td>Your private notebook</td>
+                  <td>Your private notebook (also the Notebook button, bottom right)</td>
                 </tr>
                 <tr>
                   <td>
@@ -287,16 +297,25 @@ export function HowToPlay({ onClose, touch, onTour, initialTab }: { onClose: () 
                   </td>
                   <td>Hide / show the player list (waiting room)</td>
                 </tr>
+                <tr>
+                  <td>
+                    <kbd>G</kbd>
+                  </td>
+                  <td>Storyteller: open / close the Grimoire</td>
+                </tr>
               </tbody>
             </table>
           )}
           {tab === 'Voice' && (
             <ul>
               <li>
-                Press <b>Enable voice</b> in the Voice panel (bottom-right) and allow the microphone. Text chat works without it.
+                The Voice panel (bottom-right) has two switches. <b>Mic</b>{touch ? '' : <> (<kbd>{pttLabel(storedPttCode() ?? 'KeyV')}</kbd>)</>} turns your
+                microphone on or off; <b>Speaker</b>{touch ? '' : <> (<kbd>B</kbd>)</>} turns hearing others on or off. The two are separate:
+                you can talk without listening, or listen without talking. Your browser asks for the microphone once. Text chat works
+                without voice.
               </li>
               <li>
-                <b>Push-to-talk:</b> hold <kbd>{pttLabel(storedPttCode() ?? 'KeyV')}</kbd> (changeable), or switch to <b>Open mic</b>.
+                A crossed-out red icon means off. The player list shows everyone's mic and speaker the same way.
               </li>
               <li>In the town square everyone hears everyone. On the streets voices fade with distance. Indoors, only the same room can hear you.</li>
               <li>At night only the Storyteller and the player being visited can hear each other.</li>

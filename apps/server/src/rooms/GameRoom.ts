@@ -99,6 +99,7 @@ const MESSAGE_LIMITS: Record<string, { capacity: number; refillPerSec: number }>
   'chat:send': { capacity: 6, refillPerSec: 2 }, // (v2.3) burst 6; mirrored by the client's CHAT_BUCKET
   'voice:status': { capacity: 2, refillPerSec: 1 }, // <= 1/s sustained
   'voice:announce': { capacity: 2, refillPerSec: 2 }, // <= 2/s
+  'voice:state': { capacity: 8, refillPerSec: 2 }, // (mic / speaker toggles) V / B presses; the client sends the latest state, debounced
   'talk:mode': { capacity: 6, refillPerSec: 2 }, // (talk modes) T key toggles
   'talk:speaking': { capacity: 10, refillPerSec: 3 }, // (talk modes) talking on / off (any mode, the client holds 'on' 700 ms) + 3 s refresh
   'story:pamphlets': { capacity: 3, refillPerSec: 0.1 }, // (v2.3 VOICE-11) re-sends every pamphlet: 1 per 10 s
@@ -129,6 +130,8 @@ type Reconnection = ReturnType<Room['allowReconnection']>;
 interface Seat {
   member: RoomMember;
   client: GameClient | null;
+  /** (mic / speaker toggles) The member's own voice switches (`voice:state`); null = voice off. Cleared on disconnect. */
+  voice?: { mic: boolean; speaker: boolean } | null;
   /** (v2.3 AUTH-1) Session of the current connection (from its join ticket). */
   sid?: string;
   ready: boolean;
@@ -354,6 +357,7 @@ export class GameRoom extends Room<any, any, RoomUserData, RoomAuthData> {
     const seat = pid ? this.seats.get(pid) : undefined;
     if (!seat || seat.client !== client) return; // never admitted, already removed, or replaced
     seat.member.connected = false;
+    seat.voice = null; // the client re-sends its switches when it is back
     this.host.emit({ type: 'member_connection', pid: seat.member.pid, connected: false });
     this.lobbyDirty = true;
     this.gameDirty = true;
@@ -893,6 +897,16 @@ export class GameRoom extends Room<any, any, RoomUserData, RoomAuthData> {
         return this.voice.handleStatus(m.pid, msg as C2SParsed<'voice:status'>);
       case 'voice:announce':
         return this.voice.handleAnnounce(m.pid, msg as C2SParsed<'voice:announce'>);
+      case 'voice:state': {
+        // (mic / speaker toggles) shown next to the name in everyone's player list; both off = voice off
+        const v = msg as C2SParsed<'voice:state'>;
+        const next = v.mic || v.speaker ? { mic: v.mic, speaker: v.speaker } : null;
+        if (seat.voice?.mic !== next?.mic || seat.voice?.speaker !== next?.speaker) {
+          seat.voice = next;
+          this.lobbyDirty = true;
+        }
+        return;
+      }
       // (talk modes) normal / whispering; rules inside talk/index.ts
       case 'talk:mode':
       case 'talk:speaking':
@@ -1424,7 +1438,8 @@ export class GameRoom extends Room<any, any, RoomUserData, RoomAuthData> {
       const storyPlayers = this.storyPlayers();
       const labels = this.labels();
       const members = [...this.seats.values()].sort((a, b) => a.joinedAt - b.joinedAt).map((s) => {
-        const v = memberView(s.member, s.ready, labels.get(s.member.pid));
+        let v = memberView(s.member, s.ready, labels.get(s.member.pid));
+        if (s.voice && s.member.connected) v = { ...v, voice: { ...s.voice } }; // (mic / speaker toggles)
         return this.mod.isMuted(s.member.accountId) ? { ...v, muted: true } : v; // (v2.3 OPS-6) public moderation act
       });
       const removed = this.mod.removedView(); // (v2.3 OPS-6) host / Storyteller only

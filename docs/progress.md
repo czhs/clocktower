@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-15 (records refresh; newest entry: "State after v3.5" in "v3 status", just above the v3.5 handoff)_
+_Last updated: 2026-12-22 (newest entries: "Online Grimoire and UI clean-up" below, and items 4-6 of "What landed after v3.5")_
 
 ## Online Grimoire and UI clean-up (2026-12-21)
 
@@ -8,6 +8,19 @@ _Last updated: 2026-12-15 (records refresh; newest entry: "State after v3.5" in 
   teleports to houses. A Storyteller game starts only with a story and exactly as many players as characters.
 - Buttons carry words; phones fold the toolbar into Menu. Players at home get tips (`ui/hud/tips.ts`).
 - Tests: `story.room.test.ts`, `grimoire.swap.test.ts`, `tips.test.ts`, `v3-grimoire.spec.ts`, `v3-home-tips.spec.ts`.
+- **Details (logged 2026-12-22):**
+  - **Story in the lobby:** `ui/storyteller/lobbyGrimoire.tsx` (lazy, opened by "📖 Open Grimoire" from `prepareSlot.tsx`) sends `prepare.story {storyId, playerCount, characters?}`: a preset, `random`, or `custom` characters, on the lobby's script (the seated Storyteller may change the script). The server resolves it with the table-mode story code (`game/index.ts` `resolveStory`) and deals those exact characters at random at the start (`deal_bag`, Drunk seat random). Only the count is public (`LobbyRoomView.storyPlayers`). `REQUIRE_STORY` (default on, off in tests) blocks the start until a story is set: "The Storyteller has not set the story yet (Open Grimoire)", then "The story needs exactly N players (have M)".
+  - **In-game Grimoire:** `ui/storyteller/grimoire.tsx` (G or the same button): ring of seats + tokens, the next step in the middle, tonight's visits, Visit buttons that teleport into the house; `swap.ts` for seat swaps. Table-mode pieces it reuses moved to `ui/table/parts.tsx`.
+  - **UI clean-up (`827496d`):** words on the toolbar, chat, voice, notebook, dock (Character / Pins) and Storyteller panel (Guide, Move, Hide; the Grimoire tab is "Players"); phones fold the toolbar into Menu; the waiting room lists all start blockers on one line and folds host / Storyteller actions behind Manage; Storyteller tools grouped without duplicate phase buttons (Start the day is only the big button); whisper chip "Talking normally".
+  - **Tips at home:** `ui/hud/HomeTips.tsx` + `tips.ts` (pure, `homeTips(view, touch)`): phase first, then character, team, and how-tos; turns every 14 s until the player uses Next / Back; hides while the Storyteller visits or a prompt is open; "Hide tips" is remembered (`localStorage ct.homeTips.hidden`).
+  - **Follow camera (`df29ed9`):** `game3d/input/camera.ts`, outdoors the camera centres on the player on and off the square (no recentring jump); e2e `v3-camera.spec.ts` (`9ba06f7`). See the v4 list below for what is still open.
+  - **Small windows (`ba5a9a3`):** toolbar, clock and Story panel kept clear of each other (`clock.css`, `help.css`, `story.css`).
+  - **Live voice e2e (`2057036`):** `voice-live.spec.ts` follows epoch room names and the current Classic map, plus a whisper check.
+  - **Voice switches (2026-12-22, editing machine):** the Voice panel is two switches, Mic (V, rebindable) and Speaker (B), independent of each other: speaker off (`deafened`) no longer stops the mic. A reload restores both switches (`sessionStorage` `ct.voice.switches`). `VoiceClient.toggleMic/toggleSpeaker`, `micOn/speakerOn`, `SPEAKER_KEY`; the mic is always "open" (no push-to-talk) and starts muted. Pixel icons are in `ui/voice/VoiceIcons.tsx`. Each client reports its switches with C2S `voice:state {mic,speaker}` (debounced, sent only when they change). The server keeps them per seat and shows them in `MemberView.voice`, which the player list renders as icons. Settings drops the talk-mode choice and adds the mic key / B row and "Connection details" (`voiceDebugOpen`). How to play is updated.
+  - **Notebook in the waiting room (2026-12-22, editing machine):** `ui/notebook/Notebook.tsx` shows the book with no game too. The waiting-room page is a `localStorage` scratchpad (`ct.notebook.lobby.<lobbyId>`, capped at `NOTEBOOK_TEXT_MAX`, never sent to the server). In the game it appears under the server-saved notebook as a "Waiting-room notes" section. No protocol or server change.
+  - **Notebook button at the bottom (2026-12-22, editing machine):** `Notebook.tsx` `useBottomDock` places the book left of the Point & pins button (it follows the dock; CSS fallback bottom right).
+  - **Notebook role-guess strip (2026-12-22, editing machine):** `Notebook.tsx` `GuessStrip` + `guessPool(script)` (`SCRIPT_INFO[lobby.script].characters`, or for 'custom' every townsfolk/outsider/minion/demon). In the game it writes the existing `{kind:'guess', seat}` edit, so there is no protocol change. In the waiting room it is `locked` (the dropdown does not open; it shows a 2.5 s hint). Seat rows show the guess as a `RoleIcon`.
+  - **Docs follow-up (2026-12-22, editing machine):** How to play and the Settings key list gain G; How to play covers the renamed chip, Character / Pins, the phone Menu and the tips at home. Release notes, architecture (change log 2026-12-21, start rule), HANDOFF and README updated.
 
 ## Environment facts (verified 2026-10-14)
 
@@ -253,7 +266,7 @@ This entry was written from the git history and the code. Nothing was built, tes
    - **Secrecy:** players get only their own coin, after they flip it. The Storyteller view carries opaque per-table ids, never account ids.
    - **Contract entries:** docs/architecture.md change log, 2026-12-10.
 3. **Rulebook text and home-screen button fix** (PR #17, 2026-12-10).
-4. **Talk modes** (2026-12-15, on the user's local branch, uncommitted and not deployed):
+4. **Talk modes** (2026-12-15; merged 2026-12-20 in PR #22, no deploy recorded):
    - **Modes:** Normal and Whispering. T toggles; Enter opens chat. The chat dock shows the chip.
    - **Whispering:** outdoors by day, only members within 3 tiles read the line (`whisper: true`, "(whispered)") and may subscribe to the mic (LiveKit publisher permissions from `talk:state.near`). Others who see the speaker get a text-free `chat:hidden`, shown as a "…" bubble. Indoors and at night it is normal talk.
    - **Bubbles:** one per line (you always see your own, also as Storyteller), 5 s each, up to 3 per speaker, newest lowest. A 4th line pops the topmost with a poof.
@@ -263,7 +276,7 @@ This entry was written from the git history and the code. Nothing was built, tes
    - **Tests run (on the editing machine, Node 24, not on the host):** `pnpm -r run typecheck` passes. Full `pnpm test`: 2330 pass and 15 skipped (after the own-bubble / self-outline follow-up). One failure predates this work: `tests/security/repo-hygiene.test.ts` "host docs carry no host recon" (a GPU model name in this file, line ~305; it fails on HEAD too). New tests: `apps/server/test/talk.test.ts`. Updated tests: `apps/client/test/{speech.bubbles,chat.logic}.test.ts`, `apps/client/test/game3d/overlay.layer.test.ts`, `tests/security/web-client.test.ts`.
    - **Voice check (2026-12-16, local preview with the dev-mode LiveKit that `compose.yaml` now starts):** two headless Chrome clients with a fake tone microphone, outdoors. Both join "Town square" and hear each other. With whispering on and the other person 16 px away, the panel shows "Heard by" them and they still hear the whisperer. With the other person about 66 px away (out of range), LiveKit logs "revoking subscription" for them.
    - **Not done:** an e2e spec, and a try with real microphones.
-6. **Waiting room split up** (2026-12-20, local branch), in `ui/lobby/WaitingRoom.tsx`, `lobbyUi.ts`, `lobby.css` and the `game/GameScreen.tsx` Toolbar:
+6. **Waiting room split up** (2026-12-20, merged in PR #22), in `ui/lobby/WaitingRoom.tsx`, `lobbyUi.ts`, `lobby.css` and the `game/GameScreen.tsx` Toolbar:
    - **Sheet:** the scrollable details section and the ▾ "Hide lobby details" toggle are gone.
    - **Toolbar:** gets Share and Lobby buttons while waiting. They open `ShareDialog` and `LobbySettingsDialog` (centred, Escape or a click outside closes) through the `lobbyDialog` store.
    - **Player list:** a right-side `.ct-players` panel (P, mirrored stripe; `ct.players.hidden`, hidden by default on phones).
@@ -272,7 +285,7 @@ This entry was written from the git history and the code. Nothing was built, tes
    - **How to play** (`ui/common/HowToPlay.tsx`): Basics gains chat bubbles, whispering and the waiting-room controls; Voice gains voice whispering and the green / yellow outlines (darker shades so they read on the parchment).
    - **Later polish:** stripes 26 px wide with the v3 button skin on both (the player list panel carries `ctp-skin`, since `v3/assets/ui/panels.css` does not list `.ct-players`); the list is as tall as its content, at most down to just above the voice panel (then it scrolls), with 4 px right padding; the sheet's leftover divider under the action buttons is gone; toolbar order Share · Lobby · Rules · ⚙ · ?, icon glyphs centred. Checked in headless Chrome (1280×800 and 1915×523 at 2×): the dialog opens from the dock button and closes on Escape.
    - **Not run:** e2e. `lobby`, `hd-cast` and `v2-phone` specs were updated for the dock's "Change character" button and dialog. Many specs click the removed "Hide lobby details" button (guarded by `isVisible`, so harmless) or read the old in-sheet share link/"Copy link". Those need updating on the host.
-5. **Hideable waiting room** (2026-12-20, local branch): `ui/lobby/WaitingRoom.tsx` + `lobby.css`.
+5. **Hideable waiting room** (2026-12-20, merged in PR #22): `ui/lobby/WaitingRoom.tsx` + `lobby.css`.
    - The sheet is now a row of content plus a framed stripe on its right edge (same `button.png` 9-slice as the other buttons, hugging the frame), with a tall pixel-art gold arrow (inline SVG, `StripeArrow`) pointing left. Tab or a click hides the whole sheet to the stripe alone (arrow pointing right) at the top-left, and it comes back the same way.
    - State is kept in sessionStorage `ct.waiting.hidden`. Tab goes through `shortcutAllowed` (not while typing, under a modal, or with modifiers), and Shift+Tab is left alone. The Settings key list has a Tab row.
    - The short-landscape joystick rule now ignores a hidden sheet.

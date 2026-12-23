@@ -144,7 +144,7 @@ describe('reset', () => {
     });
     expect(resetPrefs(s)).toEqual(PREF_DEFAULTS);
     expect(readPrefs(s)).toEqual(PREF_DEFAULTS);
-    expect(readVoicePrefs(s)).toEqual({ inputMode: 'ptt', pttKey: 'KeyV', deviceId: null, outputId: null, crowdMute: true, volumes: { p1: 0 } });
+    expect(readVoicePrefs(s)).toEqual({ inputMode: 'open', pttKey: 'KeyV', deviceId: null, outputId: null, crowdMute: true, volumes: { p1: 0 } });
     expect(s.m.get('ct.hint.move.v1')).toBe('1');
     expect(s.m.get('ct.finder.filters')).toBe('{"x":1}');
     expect(s.m.get('ct.st.dock')).toBe('left');

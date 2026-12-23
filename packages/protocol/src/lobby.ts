@@ -110,6 +110,8 @@ export interface MemberView {
   cosmetics: Cosmetics;
   /** (v2.3 OPS-6) The host/Storyteller muted this member's chat in this lobby (public moderation act). */
   muted?: boolean;
+  /** (additive, mic / speaker toggles) Their voice switches as they set them; absent = voice off / disconnected. */
+  voice?: { mic: boolean; speaker: boolean };
 }
 
 export interface LobbyRoomView {
